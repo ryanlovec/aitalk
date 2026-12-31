@@ -10,3 +10,8 @@ node_modules/
 dist/
 release/checkmac
 desktop/void-control
+/desktop/index.html
+/bootstrap.cjs
+/panel.png
+/review.png
+/tmpbuild/
