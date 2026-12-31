@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os/exec"
 	"runtime"
 	"structs"
+	"time"
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
@@ -124,37 +126,67 @@ func runIsland(origin, _ string) bool {
 	if web == 0 {
 		return false
 	}
-	web.Send(sel("setAutoresizingMask:"), 2|16)
-	web.Send(sel("setWantsLayer:"), true)
-	panel.Send(sel("setContentView:"), web)
-	layer := web.Send(sel("layer"))
-	layer.Send(sel("setCornerRadius:"), 18.)
+	// The outer native view clips a stable WKWebView. Its origin is at bottom left.
+	clip := cls("NSView").Send(sel("alloc")).Send(sel("initWithFrame:"), nsFrame(0, 0, initial.Size.W, initial.Size.H))
+	clip.Send(sel("setWantsLayer:"), true)
+	panel.Send(sel("setContentView:"), clip)
+	clip.Send(sel("addSubview:"), web)
+	layer := clip.Send(sel("layer"))
+	layer.Send(sel("setCornerRadius:"), 17.)
 	layer.Send(sel("setMasksToBounds:"), true)
-	// The flipped web view uses the two bottom corners.
-	layer.Send(sel("setMaskedCorners:"), 12)
-	url := cls("NSURL").Send(sel("URLWithString:"), str(fmt.Sprintf("%s/?island=1&inset=%.0f", origin, safe.Top)))
+	layer.Send(sel("setMaskedCorners:"), 3)
+	url := cls("NSURL").Send(sel("URLWithString:"), str(fmt.Sprintf("%s/?island=1&inset=%.0f&cap=%.0f", origin, safe.Top, compactW)))
 	req := cls("NSURLRequest").Send(sel("requestWithURL:"), url)
 	web.Send(sel("loadRequest:"), req)
 	current := int32(collapsed)
+	target := initial
+	size := islandBounds{initial.Size.W, initial.Size.H, 17}
+	animation := islandMotion{to: size}
+	backing := size
 	ticks := 0
+	moving := false
+	var timer objc.ID
 	update = func() {
 		wanted := islandMode.Load()
 		ticks++
-		if current == wanted && ticks%50 != 0 {
+		if !moving && current == wanted && ticks%90 != 0 {
 			return
 		}
-		frame := geometry(wanted)
-		if current == wanted && frame == initial {
-			return
+		now := time.Now()
+		if wanted != current || ticks%90 == 0 {
+			next := geometry(wanted)
+			if next != target || wanted != current {
+				radius := min(24., next.Size.H/2)
+				animation.move(islandBounds{next.Size.W, next.Size.H, radius}, now, current == wanted || reducedMotion.Load())
+				target = next
+				current = wanted
+			} else if !moving {
+				return
+			}
 		}
-		current = wanted
-		initial = frame
-		panel.Send(sel("setFrame:display:"), frame, true)
-		if wanted == collapsed {
+		frame, active := animation.frame(now)
+		moving = active
+		view := animation.viewport(active)
+		if active {
+			view.width = max(view.width, backing.width)
+			view.height = max(view.height, backing.height)
+		}
+		backing = view
+		w, h := math.Round(frame.width), math.Round(frame.height)
+		x := target.Origin.X + (target.Size.W-w)/2
+		y := target.Origin.Y + target.Size.H - h
+		panel.Send(sel("setFrame:display:"), nsFrame(x, y, w, h), false)
+		web.Send(sel("setFrame:"), nsFrame((w-view.width)/2, h-view.height, view.width, view.height))
+		layer.Send(sel("setCornerRadius:"), frame.radius)
+		panel.Send(sel("displayIfNeeded"))
+		if !active && current == collapsed {
 			panel.Send(sel("resignKeyWindow"))
 		}
+		if moving && timer != 0 {
+			timer.Send(sel("setFireDate:"), cls("NSDate").Send(sel("dateWithTimeIntervalSinceNow:"), 1./60))
+		}
 	}
-	cls("NSTimer").Send(sel("scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:"), .05, panel, sel("voidLayout:"), objc.ID(0), true)
+	timer = cls("NSTimer").Send(sel("scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:"), .033, panel, sel("voidLayout:"), objc.ID(0), true)
 	panel.Send(sel("orderFrontRegardless"))
 	pool.Send(sel("drain"))
 	app.Send(sel("run"))

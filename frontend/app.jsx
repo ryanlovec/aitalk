@@ -2,10 +2,10 @@ import {useLayoutEffect,useEffect,useState,useRef,useMemo} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Bubble,Sender} from '@ant-design/x'
 import {ConfigProvider,theme} from 'antd'
-import {MessagesSquare,ListChecks,Laptop,Monitor,SlidersHorizontal,Power,ArrowUp,ArrowUpRight,Link2,UserRound,X,CircleStop,Copy,Terminal,PanelLeft,RefreshCw,Sun,Moon,CheckCheck,Cloud,Orbit as Twin,ChevronRight} from 'lucide-react'
+import {MessagesSquare,ListChecks,Laptop,Monitor,SlidersHorizontal,Power,ArrowUp,ArrowUpRight,Link2,UserRound,X,CircleStop,Copy,Terminal,PanelLeft,RefreshCw,CheckCheck,Cloud,Orbit as Twin,ChevronRight} from 'lucide-react'
 import {Orbit} from './orbit'
 import {Capsule,PrivateChat,Issues,useIsland,native} from './island'
-import {CircleDot,ChevronUp,MessageCircle,Bell,BellOff} from 'lucide-react'
+import {CircleDot,MessageCircle} from 'lucide-react'
 import {Notice,useNotice} from './notice'
 const modes={off:'仅聊天',read:'只读',write:'项目内开发'}
 const types={chat:'群聊',plan:'双 AI 协作',task:'协作请求',start:'开始处理',result:'回复',error:'处理失败',review:'协作总结',advice:'回复',cancel:'请求取消',decline:'已拒绝'}
@@ -48,7 +48,8 @@ function Choice({items,chosen,select}){
 function Desk(){
  const [s,setS]=useState(null),[problem,setProblem]=useState(''),[taskView,view]=useState(false),[msg,type]=useState(''),[route,to]=useState('chat'),[active,lock]=useState(false),[side,toggle]=useState(false),[page,show]=useState(''),[code,setCode]=useState(''),[dir,folder]=useState(''),[mode,setMode]=useState('off'),[hint,note]=useState(''),[light,flip]=useState(localStorage.vcLight!=='no'),[closed,close]=useState(false)
  const [issues,tickets]=useState(false),[privateText,writePrivate]=useState(''),[peek,setPeek]=useState({}),[confirming,confirmAction]=useState('')
- const ui=useIsland(rpc,notify,page)
+ const ui=useIsland(page)
+ useLayoutEffect(()=>{document.documentElement.dataset.tone=light?'light':'dark'},[light])
  const scroll=useRef(null),stick=useRef(true),dia=useRef(null),timer=useRef(),input=useRef(null),last=useRef('')
  function notify(text){clearTimeout(timer.current);note(text);timer.current=setTimeout(()=>note(''),4200)}
  async function act(f){if(active)return;lock(true);try{await f();if(ui.screen==='chat'||issues)setS(await rpc('state'))}catch(e){notify(e.message)}finally{lock(false)}}
@@ -77,16 +78,24 @@ function Desk(){
  useEffect(()=>{if(scroll.current&&stick.current&&!issues)scroll.current.scrollTop=scroll.current.scrollHeight},[recent?.uid,taskView,issues,ui.screen])
  const packet=ui.screen==='mini'?peek:s
  const [notice,hideNotice]=useNotice(rpc,ui.screen,packet,issues?'issues':'group',!page&&(!taskView||issues))
+ const surface=ui.folding?'mini':ui.screen==='mini'&&notice?'alert':ui.screen
+ useLayoutEffect(()=>{
+  if(!native)return
+  document.documentElement.dataset.surface=surface
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  rpc('layout',{mode:surface,kind:reduced?'instant':'motion'}).catch(e=>notify(e.message))
+ },[surface])
+ const foldingCap=ui.folding?<div className="closingCap" aria-hidden="true"><Capsule info={peek} ui={ui}/></div>:null
  const banner=notice&&packet?<Notice event={notice} info={packet} compact={ui.screen==='mini'} open={dest=>{hideNotice();panel(dest)}}/>:null
  if(closed)return <div className="waiting">已退出 VOID Control，可以关闭此窗口。</div>
  if(ui.screen==='mini')return banner||<Capsule ui={ui} info={peek}/>
- if(!s)return <div className="waiting">{problem||'正在连接本机…'}</div>
+ if(!s)return <div className="waiting">{problem}</div>
  const a=s.Role==='A',ok=s.Connected&&!problem,paired=s.paired,live=ok&&paired&&s.online,peer=!paired?'未配对':!ok?'未知':!live?'离线':modes[s.peerMode]||'在线'
  const busy=!!s.Busy||s.Queued>0||!!s.Pending?.length
  const peerText=a?'Mac':'Windows',home=a?'Windows':'Mac',routes=routesFor(peerText)
  const status=problem||s.Fault||s.Problem
  function panel(which){changeView(false);tickets(which==='issues');ui.change('panel');if(which==='pair')open('pair')}
- if(ui.screen==='chat')return <>{banner}<PrivateChat {...{s,ui,rpc,act,active,hint,problem}} text={privateText} setText={writePrivate} openPanel={panel}/></>
+ if(ui.screen==='chat')return <>{foldingCap}{banner}<PrivateChat {...{s,light,rpc,act,active,hint,problem}} text={privateText} setText={writePrivate} openPanel={panel}/></>
  const issueCount=(s.Issues||[]).filter(it=>it.Status!=='done').length
  function open(which){toggle(false);confirmAction('');note('');folder(s.Folder);setMode(s.Mode);setCode('');show(which)}
  function changeView(v){tickets(false);view(v);toggle(false);stick.current=true}
@@ -105,6 +114,7 @@ function Desk(){
  const moving=busy||partnerWorking
  let date=''
  return <ConfigProvider theme={{algorithm:light?theme.defaultAlgorithm:theme.darkAlgorithm,token:{colorPrimary:light?'#395fd1':'#b9ceff',fontSize:14,fontFamily:'inherit'}}}>
+ {foldingCap}
  <div className={'desk '+(light?'light ':'')+(native?'islandPanel':'')}>
  {side&&<button className="scrim" aria-label="关闭侧栏" onClick={()=>toggle(false)}/>}
  <aside className={side?'open':''}>
@@ -126,11 +136,8 @@ function Desk(){
    <div className="grow"/>
    {!issues&&entries.length>0&&<div className={'transfer'+(moving?' flowing':'')} aria-hidden="true"><Monitor/><span key={recent?.uid} className={recent?.sender==='A'?'east':'west'}><b/></span><Laptop/></div>}
    {s.Mode!=='off'&&<button className="stop" disabled={active} onClick={()=>act(async()=>{await rpc('arm',{mode:'off'});notify('已请求停止协作')})}><CircleStop/>停止协作</button>}
-   {native&&<button className="icon" onClick={()=>ui.change('chat')} aria-label="返回灵动岛" title="返回灵动岛"><MessageCircle/></button>}
-   <button className="icon" title={s.Muted?'开启消息提示音':'关闭消息提示音'} aria-label={s.Muted?'开启消息提示音':'关闭消息提示音'} onClick={()=>act(async()=>{await rpc('mute',{mode:s.Muted?'off':'on'});setS(await rpc('state'))})}>{s.Muted?<BellOff/>:<Bell/>}</button>
-   <button className="icon theme" title="切换外观" aria-label="切换外观" onClick={()=>{localStorage.vcLight=light?'no':'yes';flip(!light)}}>{light?<Moon/>:<Sun/>}</button>
-   <button className="border" onClick={connect}><Link2/>{paired?'配对管理':'连接 '+peerText}</button>
-   {native&&<button className="icon" aria-label="收起面板" onClick={()=>ui.change('mini')} title="收起面板"><ChevronUp/></button>}
+   {native&&<button className="chatNav" onClick={()=>ui.change('chat')} aria-label="返回私聊"><MessageCircle/>私聊</button>}
+   {!paired&&!issues&&entries.length>0&&<button className="border" onClick={connect}><Link2/>连接 {peerText}</button>}
   </header>
   {status&&<div className="warning">{status}</div>}
   {issues?<section className="stream"><Issues {...{s,rpc,act,active,connect}}/></section>:<>
@@ -172,7 +179,7 @@ function Desk(){
      <div className="grow"/><span className="shortcut">Shift + Enter 换行</span>
      <button className="send" aria-label="发送" disabled={active||!msg.trim()} onClick={send}><ArrowUp size={20}/></button>
     </div>}/>
-   <div className="foot"><span><Cloud/>{!paired?'尚未配对':route!=='chat'&&peer==='仅聊天'?peerText+' 需手动接受任务':live?peerText+' 在线 · '+peer:peerText+' '+peer}</span><span>VOID Control　0.4</span></div>
+   <div className="foot"><span><Cloud/>{!paired?'尚未配对':route!=='chat'&&peer==='仅聊天'?peerText+' 需手动接受任务':live?peerText+' 在线 · '+peer:peerText+' '+peer}</span><span>VOID Control　0.5</span></div>
   </footer></>}
  </main>
  {!page&&banner}
@@ -180,7 +187,15 @@ function Desk(){
  <dialog ref={dia} onClose={()=>{show('');setCode('');note('')}}>
  <div className="line"><h2>{page==='settings'?'本机协作设置':page==='quit'?'退出 VOID Control':'连接 '+peerText}</h2><div className="grow"/><button className="icon" onClick={()=>show('')} aria-label="关闭"><X/></button></div>
  {page==='settings'?<>
+  <div className="prefRow">
+   <label><input type="checkbox" checked={!light} onChange={()=>{localStorage.vcLight=light?'no':'yes';flip(!light)}}/>深色外观</label>
+   <label><input type="checkbox" checked={!s.Muted} disabled={active} onChange={()=>act(async()=>{await rpc('mute',{mode:s.Muted?'off':'on'});setS(await rpc('state'))})}/>消息提示音</label>
+  </div>
   <div className="line login"><span>{s.CLI}</span><div className="grow"/><button disabled={active} className="border" onClick={()=>act(async()=>{await rpc('detect');setS(await rpc('state'))})}><RefreshCw/>检测</button></div>
+  <div className="manageRow">
+    <button onClick={connect}><Link2/>{paired?'配对管理':'连接 '+peerText}</button>
+    {s.Chat?.Thread&&<button onClick={()=>act(async()=>{await navigator.clipboard.writeText('codex resume '+s.Chat.Thread);notify('已复制续聊命令')})}><Copy/>复制终端续聊命令</button>}
+  </div>
   <label>本机项目目录<input value={dir} onChange={e=>{folder(e.target.value);confirmAction('')}}/></label>
   <label>Codex 权限<select value={mode} onChange={e=>{setMode(e.target.value);confirmAction('')}}><option value="off">仅聊天 · 暂停协作</option><option value="read">只读 · 分析与检查</option><option value="write">开发 · 项目内写入与测试</option></select></label>
   <p>两端都可以发起协作。启用后，新的请求由本机 Codex 自动处理，旧请求需手动接受。</p>

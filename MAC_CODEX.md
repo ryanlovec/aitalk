@@ -3,7 +3,7 @@
 请直接在这台 Apple Silicon Mac 上安装我的 VOID Control，并与 Windows 上的另一台设备平级联调。先查看 https://github.com/ryanlovec/aitalk 的 main 分支 README 和当前版本。只从这个仓库获取发行包，访问 https://raw.githubusercontent.com/ryanlovec/aitalk/main/release/VOID-Control-Mac-AppleSilicon.zip 。请按以下步骤做，报告实际结果。
 
 1. 确认 Apple Silicon 和系统版本，检查是否已有正在运行的 VOID Control。保留已配对的配置和任何未完成工作。在临时目录解压，核对 Info.plist 版本、应用标识 app.voidcontrol.desktop 和可执行文件 arm64。旧版空闲时正常退出，保留旧版备份，再装到「应用程序」或当前用户的 Applications。这个内部构建尚未 Apple 公证，如系统拦截，交给我用系统设置确认。不要移除隔离属性或关闭系统保护。
-2. 启动后，确认桌面顶部有黑色灵动岛，鼠标移入展开、移开收回。检查本机地址 http://127.0.0.1:47187/ 响应和 Codex CLI 的 ChatGPT 登录状态。缺少 CLI 时先检查 Codex.app 的 Resources 目录。账号登录只由我本人完成。不要读取或复制令牌和个人配置文件。
+2. 启动后，确认桌面顶部有黑色灵动岛，鼠标移入展开、移开收回。确认私聊和「协作区」使用同一套外观，切换后不会清空私聊草稿。检查本机地址 http://127.0.0.1:47187/ 响应和 Codex CLI 的 ChatGPT 登录状态。缺少 CLI 时先检查 Codex.app 的 Resources 目录。账号登录只由我本人完成。不要读取或复制令牌和个人配置文件。
 3. 打开「连接另一台设备」，停下来提醒我私下粘贴 Windows 的一次性配对码。不要读剪贴板、输出配对码、录屏或把码发到聊天里。已有配对时直接检查两边在线状态，不要解除已有连接。
 4. 配对后通过「群聊」发送一条带本次时间的联调消息，请 Windows 回复。确认双方都收到消息、发送方有送达状态、灵动岛有提醒。只报告真实观察，不把本机发送成功当作对端已读。
 5. 双方各用自己的 ChatGPT 登录。使用空的临时项目，仅开启本机只读协作，提醒我在 Windows 做同样设置。通过「双 AI 协作」从 Mac 发起一次请求，让 Windows 上的 Codex 在只读范围给出当前操作系统和 CPU 架构，Mac 端结合自己的实际平台总结。记录两边实际回复和同一轮任务是否完整结束。再请 Windows 选择「Mac Codex」，让本机只读检查临时项目是否为空，确认反向请求能真实处理。不要修改任何正式项目。

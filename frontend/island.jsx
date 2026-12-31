@@ -1,25 +1,39 @@
 import {Orbit} from './orbit'
 import {useEffect,useRef,useState} from 'react'
-import {ArrowUp,ArrowUpRight,Square,ChevronUp,PanelsTopLeft,RefreshCw,Copy,ShieldCheck,MessagesSquare,CircleDot,CheckCheck,Plus,X,ChevronRight} from 'lucide-react'
+import {ArrowUp,ArrowUpRight,Square,RefreshCw,ShieldCheck,CircleDot,CheckCheck,Plus,X,ChevronRight} from 'lucide-react'
 
 const opts=new URLSearchParams(location.search)
 export const native=opts.has('island')
 const inset=Math.min(80,Number(opts.get('inset'))||0)
-if(native)document.documentElement.style.setProperty('--inset',inset+'px')
+if(native){
+ const style=document.documentElement.style
+ style.setProperty('--inset',inset+'px')
+ style.setProperty('--cap-width',Math.max(208,Math.min(560,Number(opts.get('cap'))||208))+'px')
+}
 const screens=['mini','chat','panel']
 
-export function useIsland(rpc,onError,dialog){
+export function useIsland(dialog){
  const [screen,set]=useState(native?'mini':'panel')
- const current=useRef(screen)
+ const current=useRef(screen),finish=useRef(0)
+ const [folding,fold]=useState(false)
+ useEffect(()=>()=>clearTimeout(finish.current),[])
  const hide=useRef(),hover=useRef(),recentKey=useRef(0),quietUntil=useRef(0)
  function change(next){
   if(!native||!screens.includes(next))return
   clearTimeout(hide.current)
   clearTimeout(hover.current)
   if(next===current.current)return
-  if(next==='mini')quietUntil.current=Date.now()+600
+  clearTimeout(finish.current)
   current.current=next
-  rpc('layout',{mode:next}).catch(e=>onError(e.message))
+  if(next==='mini'){
+   quietUntil.current=Date.now()+450
+   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    fold(true)
+    finish.current=setTimeout(()=>{fold(false);set('mini')},202)
+    return
+   }
+  }
+  fold(false)
   set(next)
  }
  useEffect(()=>{
@@ -35,6 +49,7 @@ export function useIsland(rpc,onError,dialog){
    hide.current=setTimeout(later,screen==='chat'?850:1400)
   }
   function enter(){clearTimeout(hide.current)}
+  function reenter(){enter();if(screen!=='mini'&&current.current==='mini')change(screen)}
   function collapse(){if(!dialog)change('mini')}
   function key(e){
    if(e.key==='Escape'&&!dialog)collapse()
@@ -42,7 +57,7 @@ export function useIsland(rpc,onError,dialog){
   }
   const el=document.documentElement
   el.addEventListener('pointerleave',leave)
-  el.addEventListener('pointerenter',enter)
+  el.addEventListener('pointerenter',reenter)
   el.addEventListener('pointermove',enter)
   window.addEventListener('blur',leave)
   window.addEventListener('keydown',key)
@@ -51,14 +66,14 @@ export function useIsland(rpc,onError,dialog){
    clearTimeout(hide.current)
    clearTimeout(hover.current)
    el.removeEventListener('pointerleave',leave)
-   el.removeEventListener('pointerenter',enter)
+   el.removeEventListener('pointerenter',reenter)
    el.removeEventListener('pointermove',enter)
    window.removeEventListener('blur',leave)
    window.removeEventListener('keydown',key)
    window.removeEventListener('void-collapse',collapse)
   }
  },[screen,dialog])
- return {screen,change,hover:()=>{if(Date.now()<quietUntil.current)return;clearTimeout(hover.current);hover.current=setTimeout(()=>change('chat'),160)}}
+ return {screen,folding,change,hover:()=>{if(Date.now()<quietUntil.current)return;clearTimeout(hover.current);hover.current=setTimeout(()=>change('chat'),120)}}
 }
 
 function Jewel({busy=false}){
@@ -73,9 +88,9 @@ export function Capsule({info,ui}){
   <span>{info.NewChat+info.NewIssues>0?<b className="unread">{info.NewChat+info.NewIssues}</b>:info.Count>0&&<b>{info.Count}</b>}{info.Working?<span className="wave">{[0,1,2,3].map(i=><b key={i} style={{animationDelay:(-i*.25)+'s'}}/>)}</span>:<i className={info.online&&info.paired?'linked':info.Connected?'ready':''}/>}</span>
  </button>
 }
-export function PrivateChat({s,ui,openPanel,text,setText,rpc,act,active,hint,problem}){
+export function PrivateChat({s,light,openPanel,text,setText,rpc,act,active,hint,problem}){
  const box=useRef(null),log=useRef(null),pin=useRef(true)
- const chat=s.Chat||{},lines=chat.Lines||[],n=(s.Issues||[]).filter(v=>v.Status!=='done').length
+ const chat=s.Chat||{},lines=chat.Lines||[]
  const paired=s.paired
  const ask=()=>{
   const body=text.trim()
@@ -92,14 +107,12 @@ export function PrivateChat({s,ui,openPanel,text,setText,rpc,act,active,hint,pro
  return <section className="quick">
   <div className="quickHead">
    <Jewel busy={chat.Working}/><strong>Codex</strong><span className="localOnly">本机私聊</span><div className="grow"/>
-   <button className="issuesShortcut" onClick={()=>openPanel('issues')}><CircleDot/>Issues{s.NewIssues>0?<b className="unread">{s.NewIssues}</b>:n>0&&<b>{n}</b>}</button>
-   {s.NewChat>0&&<button className="issuesShortcut" aria-label="打开未读群聊" onClick={()=>openPanel('group')}><MessagesSquare/><b className="unread">{s.NewChat}</b></button>}
-   {btn(<PanelsTopLeft/>,'打开协作面板',()=>openPanel('group'))}
-   {btn(<ChevronUp/>,'收起灵动岛',()=>ui.change('mini'))}
+   {s.NewIssues>0&&<button className="issueLink" onClick={()=>openPanel('issues')}><CircleDot/>Issues <b className="unread">{s.NewIssues}</b></button>}
+   <button className="workspaceLink" aria-label="打开协作面板" onClick={()=>openPanel('group')}>协作区{s.NewChat>0&&<b className="unread">{s.NewChat}</b>}<ArrowUpRight/></button>
   </div>
   <div className="privateLog" ref={log} onScroll={e=>{const b=e.currentTarget;pin.current=b.scrollHeight-b.clientHeight-b.scrollTop<55}}>
    {!lines.length&&!chat.Working&&<div className="hello">
-    <Orbit live={s.online&&s.paired&&s.Connected} light={false} paused={false}/><h2>{chat.Thread?'继续你的对话':'想聊点什么？'}</h2>
+    <Orbit live={s.online&&s.paired&&s.Connected} light={light} paused={false}/><h2>{chat.Thread?'继续你的对话':'想聊点什么？'}</h2>
     <p>{chat.Thread?'可接着在本机 Codex 里的对话聊。':'直接和本机 Codex 聊天。普通对话只在本机显示。'}</p>
     {chat.Thread?<button onClick={()=>act(()=>rpc('reloadChat'))}><RefreshCw/>读取最近消息</button>:!paired?<button onClick={()=>openPanel('pair')}><ArrowUpRight/>连接另一台设备</button>:null}
    </div>}
@@ -110,8 +123,7 @@ export function PrivateChat({s,ui,openPanel,text,setText,rpc,act,active,hint,pro
   {(problem||hint||chat.Error)&&<div role="alert" className="quickError">{problem||hint||chat.Error}</div>}
   {chat.Thread&&<div className="handoff">
    <button disabled={chat.Working||active} onClick={()=>act(()=>rpc('continue'))}>在 Codex 中继续<ArrowUpRight/></button>
-   {btn(<RefreshCw/>,'读取 Codex 最新消息',()=>act(()=>rpc('reloadChat')),chat.Working)}
-   {btn(<Copy/>,'复制终端续聊命令',()=>act(async()=>{await navigator.clipboard.writeText('codex resume '+chat.Thread);box.current?.focus()}),chat.Working)}
+   {lines.length>0&&btn(<RefreshCw/>,'读取 Codex 最新消息',()=>act(()=>rpc('reloadChat')),chat.Working)}
   </div>}
   <div className="privateComposer">
    <textarea ref={box} value={text} maxLength={8000} onChange={e=>setText(e.target.value)} rows="2" placeholder="问问 Codex，或说说哪里不好用…" aria-label="和本机 Codex 聊天"
@@ -138,7 +150,7 @@ export function Issues({s,act,rpc,active,connect}){
  }
  return <div className="issueList">
   <div className="issueBar">{Object.entries({all:'全部',...states}).map(([key,label])=><button key={key} aria-pressed={filter===key} onClick={()=>set(key)}>{label}<span>{key==='all'?items.length:items.filter(i=>i.Status===key).length}</span></button>)}
-   <span className="grow"/><button className="border" onClick={()=>s.paired?edit(!adding):connect()}>{adding?<X/>:<Plus/>}{adding?'收起':'记录问题'}</button></div>
+   <span className="grow"/>{s.paired&&<button className="border" onClick={()=>edit(!adding)}>{adding?<X/>:<Plus/>}{adding?'取消':'记录问题'}</button>}</div>
   {adding&&<form onSubmit={add} className="issueForm">
    <input placeholder="问题标题" aria-label="问题标题" value={title} maxLength={72} onChange={e=>setTitle(e.target.value)} required/>
    <textarea placeholder="写下实际现象、复现操作和预期结果。请勿填写个人资料或密钥。" aria-label="问题说明" rows={3} maxLength={1150} value={desc} onChange={e=>setDesc(e.target.value)} required/>

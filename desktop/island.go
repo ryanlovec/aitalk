@@ -15,6 +15,7 @@ const (
 )
 
 var islandMode atomic.Int32
+var reducedMotion atomic.Bool
 var wantChat atomic.Bool
 
 // Only fixed UI states are accepted, never raw native window commands.
@@ -24,6 +25,7 @@ func (a *App) localAction(x Request) (any, error) {
 		wantChat.Store(true)
 		return true, nil
 	case "layout":
+		reducedMotion.Store(x.Kind == "instant")
 		switch x.Mode {
 		case "mini":
 			islandMode.Store(collapsed)

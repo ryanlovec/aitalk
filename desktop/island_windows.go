@@ -4,10 +4,12 @@ import (
 	"errors"
 	"github.com/wailsapp/go-webview2/pkg/edge"
 	"github.com/wailsapp/go-webview2/webviewloader"
+	"math"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -58,39 +60,73 @@ func runIsland(origin, dir string) bool {
 	var hwnd uintptr
 	var ready bool
 	current := int32(-1)
-	var lastWidth, lastHeight int
-	// Region contains just the notch. Transparent corners never intercept clicks.
-	apply := func() {
-		next := islandMode.Load()
-		displayW, displayH := int(wm("GetSystemMetrics", 0)), int(wm("GetSystemMetrics", 1))
-		if current == next && lastWidth == displayW && lastHeight == displayH {
-			return
-		}
-		current = next
-		lastWidth = displayW
-		lastHeight = displayH
-		dpi := int(wm("GetDpiForWindow", hwnd))
-		px := func(n int) int { return n * dpi / 96 }
-		w, h, round := px(208), px(34), px(19)
-		switch next {
-		case notifying:
-			w, h, round = px(358), px(64), px(22)
-		case chatting:
-			w, h, round = px(516), px(476), px(25)
-		case workspace:
-			w, h, round = px(1180), px(816), px(23)
-		}
-		w = min(w, displayW-px(20))
-		h = min(h, displayH-px(62))
-		wm("SetWindowPos", hwnd, ^uintptr(0), uintptr((displayW-w)/2), 0, uintptr(w), uintptr(h), 0x0010)
-		region := gfx("CreateRoundRectRgn", 0, 0, uintptr(w+1), uintptr(h+1), uintptr(2*round), uintptr(2*round))
-		top := gfx("CreateRectRgn", 0, 0, uintptr(w), uintptr(round))
+	var animation islandMotion
+	var backing islandBounds
+	var frameWidth, frameHeight, screenWidth int
+	var moving bool
+	shape := func(width, height, corner int) {
+		corner = min(corner, height/2)
+		x := (frameWidth - width) / 2
+		region := gfx("CreateRoundRectRgn", uintptr(x), 0, uintptr(x+width+1), uintptr(height+1), uintptr(2*corner), uintptr(2*corner))
+		top := gfx("CreateRectRgn", uintptr(x), 0, uintptr(x+width), uintptr(corner))
 		gfx("CombineRgn", region, region, top, 2)
 		gfx("DeleteObject", top)
 		if wm("SetWindowRgn", hwnd, region, 1) == 0 {
 			gfx("DeleteObject", region)
 		}
-		if ready {
+	}
+	var resizing bool
+	apply := func() {
+		if resizing {
+			return
+		}
+		resizing = true
+		defer func() { resizing = false }()
+		now := time.Now()
+		next := islandMode.Load()
+		if current != next {
+			screenWidth = int(wm("GetSystemMetrics", 0))
+			displayH := int(wm("GetSystemMetrics", 1))
+			dpi := int(wm("GetDpiForWindow", hwnd))
+			px := func(n int) float64 { return float64((n*dpi + 48) / 96) }
+			bounds := islandBounds{px(208), px(34), px(19)}
+			switch next {
+			case notifying:
+				bounds = islandBounds{px(358), px(64), px(22)}
+			case chatting:
+				bounds = islandBounds{px(516), px(476), px(25)}
+			case workspace:
+				bounds = islandBounds{px(1180), px(816), px(23)}
+			}
+			bounds.width = min(bounds.width, float64(screenWidth)-px(20))
+			bounds.height = min(bounds.height, float64(displayH)-px(62))
+			animation.move(bounds, now, current < 0 || reducedMotion.Load())
+			current = next
+		}
+		frame, active := animation.frame(now)
+		if moving != active {
+			moving = active
+			if active {
+				wm("SetTimer", hwnd, 1, 10, 0)
+			} else {
+				wm("SetTimer", hwnd, 1, 24, 0)
+			}
+		}
+		view := animation.viewport(active)
+		// When interrupted, keep the larger backing surface until the final tick.
+		if active {
+			view.width = max(view.width, backing.width)
+			view.height = max(view.height, backing.height)
+		}
+		w, h := int(math.Round(view.width)), int(math.Round(view.height))
+		changed := w != frameWidth || h != frameHeight
+		if changed {
+			frameWidth, frameHeight = w, h
+			wm("SetWindowPos", hwnd, ^uintptr(0), uintptr((screenWidth-w)/2), 0, uintptr(w), uintptr(h), 0x0010|0x0100)
+			backing = view
+		}
+		shape(int(math.Round(frame.width)), int(math.Round(frame.height)), int(math.Round(frame.radius)))
+		if ready && changed {
 			browser.Resize()
 			_ = browser.NotifyParentWindowPositionChanged()
 			_ = browser.Show()
@@ -98,14 +134,15 @@ func runIsland(origin, dir string) bool {
 	}
 	callback := syscall.NewCallback(func(h uintptr, msg uint32, w, l uintptr) uintptr {
 		switch msg {
-		case 0x0113: // timer; only resize when the requested mode changed
-			if ready && current != islandMode.Load() {
+		case 0x0113:
+			if ready && (moving || current != islandMode.Load()) {
 				apply()
 			}
 			return 0
-		case 0x007e, 0x02e0: // display or DPI changed
-			if ready {
+		case 0x007e, 0x02e0:
+			if ready && !resizing {
 				current = -1
+				frameWidth = 0
 				apply()
 			}
 			return 0
@@ -147,7 +184,7 @@ func runIsland(origin, dir string) bool {
 	browser.Resize()
 	browser.Navigate(origin + "/?island=1")
 	ready = true
-	wm("SetTimer", hwnd, 1, 35, 0)
+	wm("SetTimer", hwnd, 1, 24, 0)
 	wm("ShowWindow", hwnd, 4)
 	_ = browser.Show()
 	wm("UpdateWindow", hwnd)

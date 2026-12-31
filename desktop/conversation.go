@@ -235,7 +235,7 @@ func (c *appServer) call(method string, params any, destination any) error {
 	}
 }
 func (c *appServer) init() error {
-	meta := map[string]any{"clientInfo": map[string]string{"name": "void_control", "title": "VOID Control", "version": "0.4.0"}, "capabilities": map[string]bool{"experimentalApi": true}}
+	meta := map[string]any{"clientInfo": map[string]string{"name": "void_control", "title": "VOID Control", "version": "0.5.0"}, "capabilities": map[string]bool{"experimentalApi": true}}
 	if err := c.call("initialize", meta, nil); err != nil {
 		return err
 	}
