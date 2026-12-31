@@ -1,0 +1,108 @@
+package main
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"sync/atomic"
+)
+
+const (
+	collapsed int32 = iota
+	chatting
+	workspace
+	notifying
+)
+
+var islandMode atomic.Int32
+var wantChat atomic.Bool
+
+// Only fixed UI states are accepted, never raw native window commands.
+func (a *App) localAction(x Request) (any, error) {
+	switch x.Op {
+	case "reopen":
+		wantChat.Store(true)
+		return true, nil
+	case "layout":
+		switch x.Mode {
+		case "mini":
+			islandMode.Store(collapsed)
+		case "chat":
+			islandMode.Store(chatting)
+		case "alert":
+			islandMode.Store(notifying)
+		case "panel":
+			islandMode.Store(workspace)
+		default:
+			return nil, errors.New("未知的面板状态")
+		}
+		return true, nil
+	case "read":
+		a.Lock()
+		defer a.Unlock()
+		return true, a.readInbox(x.Mode, x.Through)
+	case "mute":
+		a.Lock()
+		defer a.Unlock()
+		a.Muted = x.Mode == "on"
+		a.db.Muted = a.Muted
+		return true, a.save()
+	case "peek":
+		a.Lock()
+		defer a.Unlock()
+		n := 0
+		for _, v := range a.Issues {
+			if v.Status != "done" {
+				n++
+			}
+		}
+		return map[string]any{"Expand": wantChat.Swap(false), "Connected": a.Connected, "paired": a.Paired, "online": a.Online, "Working": a.Chat.Working || a.Busy != "" || a.PeerBusy && a.Online, "Count": n, "Alert": a.Alert, "NewChat": a.NewChat, "NewIssues": a.NewIssues, "Role": a.Role}, nil
+	case "ask":
+		return true, a.beginConversation(x.Body, false)
+	case "reloadChat":
+		return true, a.beginConversation("", true)
+	case "stopChat":
+		a.Lock()
+		defer a.Unlock()
+		if a.chatCancel != nil {
+			a.chatCancel()
+		}
+		return true, nil
+	case "continue":
+		a.Lock()
+		id, busy := a.db.Thread, a.Chat.Working
+		a.Unlock()
+		if busy {
+			return nil, errors.New("请等待本轮完成后再继续")
+		}
+		if !threadPattern.MatchString(id) {
+			return nil, errors.New("先在灵动岛发送第一条消息")
+		}
+		return true, openCodex(id)
+	case "autoFeedback":
+		a.Lock()
+		defer a.Unlock()
+		a.db.NoFeedback = x.Mode != "on"
+		a.Chat.AutoFeedback = !a.db.NoFeedback
+		return true, a.save()
+	case "addIssue":
+		a.Lock()
+		defer a.Unlock()
+		return true, a.postIssueLocked(strings.TrimSpace(x.Body))
+	case "issueState":
+		a.Lock()
+		defer a.Unlock()
+		return true, a.changeIssue(x.Parent, x.Mode)
+	}
+	return nil, errors.New("操作不可用")
+}
+
+func expandExisting(origin string) {
+	req, _ := http.NewRequest("POST", origin+"/local", strings.NewReader(`{"op":"reopen"}`))
+	req.Header.Set("X-Void-Control", "1")
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	if resp, err := client.Do(req); err == nil {
+		resp.Body.Close()
+	}
+}

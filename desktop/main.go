@@ -18,7 +18,10 @@ import (
 var ui []byte
 var buildRole string
 
-type Request struct{ Op, Body, Kind, Parent, Folder, Mode string }
+type Request struct {
+	Op, Body, Kind, Parent, Folder, Mode string
+	Through                              int
+}
 
 func (a *App) action(x Request) (any, error) {
 	switch x.Op {
@@ -34,13 +37,7 @@ func (a *App) action(x Request) (any, error) {
 			return true, a.join(x.Body)
 		}
 	case "revoke":
-		if a.Role == "A" {
-			a.Lock()
-			c := a.db.Cred
-			a.Unlock()
-			var b any
-			return true, c.call(map[string]string{"op": "revoke"}, &b)
-		}
+		return true, a.unlink()
 	case "detect":
 		a.checkCLI()
 		return true, nil
@@ -52,20 +49,17 @@ func (a *App) action(x Request) (any, error) {
 		if strings.TrimSpace(x.Body) == "" || len([]rune(x.Body)) > 12000 {
 			return nil, errors.New("请输入 1 到 12000 个字符")
 		}
-		if x.Kind == "chat" || a.Role == "A" && x.Kind == "task" {
-			return true, a.emit(x.Kind, x.Body, "")
-		}
-		if x.Kind == "plan" && a.Role == "A" {
+		if x.Kind == "chat" || x.Kind == "task" || x.Kind == "plan" {
 			a.Lock()
-			enabled := a.Mode != "off"
+			paired, enabled := a.Paired, a.Mode != "off"
 			a.Unlock()
-			if !enabled {
-				return nil, errors.New("请先在设备设置里启用指挥端")
+			if !paired {
+				return nil, errors.New("请先连接另一台设备")
 			}
-			if e := a.emit("plan", x.Body, ""); e != nil {
-				return nil, e
+			if x.Kind == "plan" && !enabled {
+				return nil, errors.New("请先在协作设置里启用本机 Codex")
 			}
-			return true, nil
+			return true, a.emit(x.Kind, x.Body, "")
 		}
 	case "accept", "decline", "cancel":
 		a.Lock()
@@ -79,24 +73,31 @@ func (a *App) action(x Request) (any, error) {
 			a.Unlock()
 			return nil, errors.New("任务不存在")
 		}
-		if x.Op == "cancel" && a.Role == "A" {
+		if !a.Paired || a.finished(t.UID) {
+			a.Unlock()
+			return nil, errors.New("设备未配对或协作已结束")
+		}
+		if x.Op == "cancel" && t.Sender == a.Role {
 			a.Unlock()
 			return true, a.emit("cancel", "已请求取消任务", x.Parent)
 		}
-		if x.Op == "decline" && a.Role == "B" {
+		if x.Op == "decline" && t.Sender != a.Role && !a.closed(t) && !a.db.Claimed[t.UID] {
 			a.Unlock()
-			return true, a.emit("decline", "开发端拒绝了此任务", x.Parent)
+			return true, a.emit("decline", "对方已拒绝此任务", x.Parent)
 		}
-		if x.Op == "accept" && a.Role == "B" && a.Mode != "off" {
+		if x.Op == "accept" && t.Sender != a.Role && a.Mode != "off" {
 			err := a.schedule(t)
 			a.Unlock()
 			return true, err
 		}
 		a.Unlock()
-		return nil, errors.New("请在本机启用 Codex 接单")
+		return nil, errors.New("请检查本机协作设置和任务归属")
 	}
 	if x.Op == "quit" {
 		a.Lock()
+		if a.chatCancel != nil {
+			a.chatCancel()
+		}
 		if a.stop != nil {
 			a.stop()
 		}
@@ -104,7 +105,7 @@ func (a *App) action(x Request) (any, error) {
 		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
 		return true, nil
 	}
-	return nil, errors.New("操作不可用")
+	return a.localAction(x)
 }
 func serve() error {
 	role := buildRole
@@ -147,7 +148,7 @@ func serve() error {
 		r, err := test.Get(origin + "/")
 		if err == nil && r.Header.Get("X-Void-Panel") == role {
 			r.Body.Close()
-			openWindow(origin)
+			expandExisting(origin)
 			return nil
 		}
 		return errors.New("本地端口已占用，请关闭占用端口的程序后重试")
@@ -187,11 +188,22 @@ func serve() error {
 		}
 		json.NewEncoder(w).Encode(val)
 	})
-	if os.Getenv("VC_NO_WINDOW") != "1" {
-		go openWindow(origin)
-	}
+
 	svc := &http.Server{Handler: &mux, ReadHeaderTimeout: 4 * time.Second}
-	return svc.Serve(listener)
+	if os.Getenv("VC_NO_WINDOW") == "1" {
+		return svc.Serve(listener)
+	}
+	go func() {
+		if e := svc.Serve(listener); e != nil && e != http.ErrServerClosed {
+			alert("本机界面启动失败")
+			os.Exit(1)
+		}
+	}()
+	if !runIsland(origin, dir) {
+		openWindow(origin)
+		select {}
+	}
+	return nil
 }
 func main() {
 	if err := serve(); err != nil {

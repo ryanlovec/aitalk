@@ -16,6 +16,7 @@ func testClient(t *testing.T, role string) *App {
 	if e := a.load(); e != nil {
 		t.Fatal(e)
 	}
+	a.Muted = true
 	return a
 }
 func TestRelay(t *testing.T) {
@@ -81,7 +82,7 @@ func TestRelay(t *testing.T) {
 	if a.Read < a.last() {
 		t.Fatal("receipt")
 	}
-	must(b.emit("chat", "[连通性自检] 模拟开发端已收到，真实 Mac 尚未接入。", ""))
+	must(b.emit("chat", "[连通性自检] 第二个测试客户端已收到，真实 Mac 尚未接入。", ""))
 	sync1(b)
 	after := a.last()
 	sync1(a)

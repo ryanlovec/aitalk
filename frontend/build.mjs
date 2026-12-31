@@ -20,7 +20,7 @@ for(const [name,usage] of Object.entries(bundle.metafile.outputs['app.js'].input
 }
 const js=bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
 const notices=[...licenses].map(([k,v])=>k+'\n'+v).join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;')
-const style=readFileSync('style.css','utf8')
+const style=readFileSync('style.css','utf8')+'\n'+readFileSync('island.css','utf8')
 const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VOID Control</title><style>'+style+'</style></head><body><div id="root"></div><template id="licenses">'+notices+'</template><script>'+js+'</script></body></html>'
 writeFileSync('../desktop/index.html',html)
 console.log('Embedded UI',html.length,'bytes including',licenses.size,'license notices')

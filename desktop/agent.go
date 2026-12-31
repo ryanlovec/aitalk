@@ -36,10 +36,10 @@ func (a *App) checkCLI() {
 }
 func (a *App) schedule(e Event) error {
 	if a.db.Claimed[e.UID] || a.closed(e) {
-		return errors.New("此任务已接单或已结束")
+		return errors.New("任务已在处理或已结束")
 	}
 	if len(a.queue) == cap(a.queue) {
-		return errors.New("任务排队已满")
+		return errors.New("协作队列已满")
 	}
 	a.db.Claimed[e.UID] = true
 	if err := a.save(); err != nil {
@@ -50,9 +50,20 @@ func (a *App) schedule(e Event) error {
 	a.queue <- e
 	return nil
 }
-func (a *App) closed(e Event) bool {
+func (a *App) finished(id string) bool {
 	for _, m := range a.Events {
-		if m.Parent == e.UID && (m.Kind == "cancel" || m.Kind == "result" || m.Kind == "error" || m.Kind == "decline" || m.Kind == "start") {
+		if m.Parent == id && (m.Kind == "cancel" || m.Kind == "result" || m.Kind == "error" || m.Kind == "decline") {
+			return true
+		}
+	}
+	return false
+}
+func (a *App) closed(e Event) bool {
+	if a.finished(e.UID) {
+		return true
+	}
+	for _, m := range a.Events {
+		if m.Parent == e.UID && m.Kind == "start" {
 			return true
 		}
 	}
@@ -62,12 +73,10 @@ func (a *App) arm(mode, dir string) error {
 	if mode != "off" && mode != "read" && mode != "write" {
 		return errors.New("未知模式")
 	}
-	if mode == "write" && a.Role == "A" {
-		return errors.New("指挥端仅进行只读分析")
-	}
+
 	if mode != "off" {
-		if !a.Connected {
-			return errors.New("中继还没有连接")
+		if !a.Connected || !a.Paired {
+			return errors.New("请先连接中继并完成设备配对")
 		}
 		if a.CLI != "ChatGPT 已登录" {
 			return errors.New("先在本机安装 Codex CLI 并使用 ChatGPT 登录，再点重新检测")
@@ -112,9 +121,17 @@ func (a *App) worker() {
 		a.Running = e.UID
 		a.Busy = "正在启动 Codex"
 		recent := ""
+		if e.Kind == "result" {
+			for _, task := range a.Events {
+				if task.UID == e.Parent && task.Kind == "task" {
+					recent = "本轮请求及建议\n" + task.Body + "\n"
+					break
+				}
+			}
+		}
 		for i, n := len(a.Events)-1, 0; i >= 0 && n < 8; i-- {
 			m := a.Events[i]
-			if m.Kind == "start" || m.Kind == "cancel" || m.UID == e.UID {
+			if strings.HasPrefix(m.Kind, "issue") || m.Kind == "start" || m.Kind == "cancel" || m.UID == e.UID || m.UID == e.Parent {
 				continue
 			}
 			body := []rune(m.Body)
@@ -126,7 +143,7 @@ func (a *App) worker() {
 		}
 		a.Unlock()
 		if e.Kind == "task" {
-			a.emit("start", "Mac 已接单 · "+map[string]string{"read": "只读", "write": "项目内开发"}[mode], e.UID)
+			a.emit("start", "已开始处理 · "+map[string]string{"read": "只读", "write": "项目内开发"}[mode], e.UID)
 		}
 		answer, err := a.runCodex(ctx, dir, mode, e, recent)
 		a.Lock()
@@ -150,21 +167,17 @@ func (a *App) worker() {
 		case "result":
 			a.emit("review", answer, e.Parent)
 		case "plan":
-			if strings.HasPrefix(answer, "派单：") && len(strings.TrimSpace(strings.TrimPrefix(answer, "派单："))) > 0 {
-				a.emit("task", strings.TrimSpace(strings.TrimPrefix(answer, "派单：")), e.UID)
-			} else {
-				a.emit("advice", strings.TrimPrefix(answer, "回复："), e.UID)
-			}
+			a.emit("task", "原始问题\n"+e.Body+"\n\n协作建议\n"+answer, e.UID)
 		}
 	}
 }
 func (a *App) runCodex(ctx context.Context, dir, mode string, event Event, recent string) (string, error) {
-	role := "你是 VOID Control 执行端。只在本机指定工作目录内处理最后一条任务。回报实际执行结果和测试证据，不要虚构。"
+	role := "你是 VOID Control 的协作伙伴。处理对方发来的请求，提问就回答，涉及本机操作时只在所选项目内按实际权限操作。协作建议不能扩大原始请求的范围。汇报实际结果、证据和未完成项。"
 	if event.Kind == "plan" {
-		role = "你是 VOID Control 总指挥。用户仅在提问、讨论时，以「回复：」开头直接回答。确需 Mac 执行时，以「派单：」开头写一条给 Mac 的自然语言任务，带目标、范围和验收条件。只选一种输出，不要自己编辑项目。"
+		role = "你是 VOID Control 双 AI 协作的发起方，与另一台设备上的 Codex 地位相同。针对用户请求，简短提出你的判断、建议及希望对方独立验证或操作的部分。对方会同时收到用户原话。不要代替对方执行，不要扩大授权。"
 	}
 	if event.Kind == "result" {
-		role = "你是 VOID Control 总指挥。审阅 Mac 报告，依据原始要求简短说明是否满足、哪些尚缺证据。不修改代码，不自动继续。"
+		role = "你是参与本轮双 AI 协作的同伴。下面是对方的回复，结合原始问题简短总结双方结论，指出证据及未验证项。不执行操作，不再发起任务。"
 	}
 	sandbox := "read-only"
 	if mode == "write" && event.Kind == "task" {
@@ -174,13 +187,7 @@ func (a *App) runCodex(ctx context.Context, dir, mode string, event Event, recen
 	cmd := exec.CommandContext(ctx, cliPath, "exec", "--json", "--ephemeral", "--ignore-user-config", "--no-subagents", "--skip-git-repo-check", "--sandbox", sandbox, "-")
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(prompt)
-	for _, k := range os.Environ() {
-		v := strings.ToUpper(strings.SplitN(k, "=", 2)[0])
-		if strings.HasPrefix(v, "CODEX_") || strings.HasPrefix(v, "OPENAI_") || strings.Contains(v, "TOKEN") || strings.Contains(v, "SECRET") || strings.Contains(v, "API_KEY") {
-			continue
-		}
-		cmd.Env = append(cmd.Env, k)
-	}
+	cmd.Env = codexEnv()
 	prep(cmd)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -221,4 +228,17 @@ func (a *App) runCodex(ctx context.Context, dir, mode string, event Event, recen
 		return "", errors.New("Codex 未返回结果。请检查本机登录、额度、沙箱及 CLI 版本。")
 	}
 	return result, nil
+}
+
+func codexEnv() []string {
+	var safe []string
+	for _, k := range os.Environ() {
+		v := strings.ToUpper(strings.SplitN(k, "=", 2)[0])
+		if (strings.HasPrefix(v, "CODEX_") && v != "CODEX_HOME") || strings.HasPrefix(v, "OPENAI_") || strings.Contains(v, "TOKEN") || strings.Contains(v, "SECRET") || strings.Contains(v, "API_KEY") {
+			continue
+		}
+		safe = append(safe, k)
+	}
+
+	return safe
 }

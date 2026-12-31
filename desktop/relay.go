@@ -24,10 +24,14 @@ var client = &http.Client{Timeout: 16 * time.Second, CheckRedirect: func(*http.R
 type Credentials struct{ Service, Key string }
 type Invite struct{ Service, Ticket string }
 type Data struct {
-	Cred    Credentials
-	Folder  string
-	Claimed map[string]bool
-	Outbox  []Event
+	ReadChat, ReadIssues int
+	Muted                bool
+	Thread               string
+	NoFeedback           bool
+	Cred                 Credentials
+	Folder               string
+	Claimed              map[string]bool
+	Outbox               []Event
 }
 type Event struct {
 	Seq     int    `json:"seq"`
@@ -43,9 +47,14 @@ type Sync struct {
 	Online   bool    `json:"online"`
 	Paired   bool    `json:"paired"`
 	PeerMode string  `json:"peerMode"`
+	PeerBusy bool    `json:"peerBusy"`
 	Read     int     `json:"read"`
 }
 type State struct {
+	Inbox
+	Through int
+	Chat    Conversation
+	Issues  []Issue
 	Sync
 	Role, Folder, Mode, Status, Problem, Busy, CLI, Running, Fault string
 	Ready, Connected                                               bool
@@ -53,6 +62,10 @@ type State struct {
 	Pending                                                        []Event
 }
 type App struct {
+	caughtUp   bool
+	lastTone   time.Time
+	chatIssue  string
+	chatCancel context.CancelFunc
 	sync.Mutex
 	State
 	db         Data
@@ -81,6 +94,8 @@ func (c Credentials) call(payload any, result any) error {
 	defer r.Body.Close()
 	if r.StatusCode != 200 {
 		switch r.StatusCode {
+		case 409:
+			return errors.New("当前已配对，请先解除原有连接")
 		case 410:
 			return errors.New("配对码过期或已使用，请重新生成")
 		case 401, 403, 302, 307:
@@ -132,6 +147,9 @@ func (a *App) load() error {
 			return e
 		}
 	}
+	a.Muted = a.db.Muted
+	a.Chat.Thread = a.db.Thread
+	a.Chat.AutoFeedback = !a.db.NoFeedback
 	a.Folder = a.db.Folder
 	a.Mode = "off"
 	a.Ready = a.db.Cred.Key != ""
@@ -152,6 +170,43 @@ func (a *App) invite() (string, error) {
 	raw, _ := json.Marshal(Invite{c.Service, x.Ticket})
 	return "VC1." + base64.RawURLEncoding.EncodeToString(raw), nil
 }
+
+// Both peers can disconnect. Only the device that bootstrapped the room
+// keeps its provisioning credentials for the next pairing.
+func (a *App) unlink() error {
+	a.Lock()
+	c := a.db.Cred
+	if a.Busy != "" || len(a.queue) > 0 || len(a.db.Outbox) > 0 {
+		a.Unlock()
+		return errors.New("请先停止协作并等待消息送达")
+	}
+	a.Unlock()
+	var out struct{ OK bool }
+	if err := c.call(map[string]string{"op": "revoke"}, &out); err != nil {
+		return err
+	}
+	if !out.OK {
+		return errors.New("中继未确认解除配对")
+	}
+	a.Lock()
+	defer a.Unlock()
+	a.Paired = false
+	a.Online = false
+	a.arm("off", "")
+	if a.Role == "B" {
+		a.db.Cred = Credentials{}
+		a.Ready = false
+		a.Connected = false
+		a.Status = "等待配对"
+		a.Problem = ""
+		a.Sync = Sync{}
+		a.Issues = nil
+		a.Inbox = Inbox{Muted: a.db.Muted}
+		a.caughtUp = false
+	}
+	a.signal()
+	return a.save()
+}
 func (a *App) join(code string) error {
 	var t Invite
 	data, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(strings.TrimSpace(code), "VC1."))
@@ -168,7 +223,12 @@ func (a *App) join(code string) error {
 	}
 	a.Lock()
 	defer a.Unlock()
+	a.arm("off", "")
 	a.db.Cred = c
+	a.Sync = Sync{}
+	a.Issues = nil
+	a.Inbox = Inbox{Muted: a.db.Muted}
+	a.caughtUp = false
 	a.Ready = true
 	a.Status = "正在连接"
 	a.Problem = ""
@@ -184,6 +244,9 @@ func (a *App) signal() {
 func (a *App) emit(kind, body, parent string) error {
 	a.Lock()
 	defer a.Unlock()
+	return a.enqueue(kind, body, parent)
+}
+func (a *App) enqueue(kind, body, parent string) error {
 	if !a.Ready {
 		return errors.New("请先配对")
 	}
@@ -208,7 +271,7 @@ func (a *App) last() int {
 func (a *App) syncOnce(beat bool) (bool, error) {
 	a.Lock()
 	c := a.db.Cred
-	mode := a.Mode
+	mode, busy := a.Mode, a.Busy != ""
 	after := a.last()
 	batch := append([]Event(nil), a.db.Outbox...)
 	a.Unlock()
@@ -229,7 +292,7 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 		a.Unlock()
 	}
 	var s Sync
-	err := c.call(map[string]any{"op": "sync", "after": after, "mode": mode, "pulse": beat}, &s)
+	err := c.call(map[string]any{"op": "sync", "after": after, "mode": mode, "busy": busy, "pulse": beat}, &s)
 	if err != nil {
 		return false, err
 	}
@@ -238,6 +301,15 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 	if a.db.Cred.Key != c.Key {
 		return false, nil
 	}
+	a.acceptSync(s)
+	return len(s.Events) > 0, nil
+}
+
+// Sender and parent identify the two participants, independently of the OS.
+func (a *App) acceptSync(s Sync) {
+	if a.Paired && !s.Paired {
+		a.arm("off", "")
+	}
 	a.Status = "中继在线"
 	a.Connected = true
 	a.Problem = ""
@@ -245,44 +317,78 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 	a.Online = s.Online
 	a.Read = s.Read
 	a.PeerMode = s.PeerMode
+	a.PeerBusy = s.PeerBusy
+	first := a.last()
 	for _, ev := range s.Events {
 		if ev.Seq > a.last() {
 			a.Events = append(a.Events, ev)
+			a.Issues = projectIssue(a.Issues, ev, false)
+			a.receiveNotice(ev)
+			if ev.Kind == "issue" && ev.UID == a.chatIssue {
+				a.Chat.Note = "问题摘要已同步至 Issues"
+				a.chatIssue = ""
+			}
 		}
 	}
+	if len(s.Events) < 64 {
+		a.caughtUp = true
+	}
+	a.Through = a.last()
 	if len(a.Events) > 1500 {
 		a.Events = a.Events[len(a.Events)-1500:]
 	}
 	for _, ev := range s.Events {
+		if ev.Seq <= first {
+			continue
+		}
 		if ev.Kind == "cancel" && a.Running == ev.Parent && a.stop != nil {
 			a.stop()
 		}
-		if ev.Seq <= a.threshold || a.Mode == "off" {
+		if ev.Seq <= a.threshold || a.Mode == "off" || !a.Paired {
 			continue
 		}
-		if a.Role == "B" && ev.Kind == "task" {
+		if a.forLocalCodex(ev) {
 			a.schedule(ev)
 		}
-		if a.Role == "A" && ev.Kind == "plan" {
-			a.schedule(ev)
+	}
+}
+func (a *App) forLocalCodex(e Event) bool {
+	switch e.Kind {
+	case "task":
+		return e.Sender != a.Role
+	case "plan":
+		return e.Sender == a.Role
+	case "result":
+		if e.Sender == a.Role {
+			return false
 		}
-		if a.Role == "A" && ev.Kind == "result" {
-			for _, t := range a.Events {
-				if t.UID == ev.Parent && t.Parent != "" {
-					a.schedule(ev)
-					break
-				}
+		for _, task := range a.Events {
+			if task.UID == e.Parent && task.Kind == "task" && task.Sender == a.Role && task.Parent != "" {
+				return true
 			}
 		}
 	}
-	return len(s.Events) > 0, nil
+	return false
 }
+
 func (a *App) syncLoop() {
 	var pulse time.Time
+	var lastMode string
+	var lastBusy bool
 	for {
-		beat := time.Since(pulse) > 8*time.Second
+		a.Lock()
+		mode, busy := a.Mode, a.Busy != ""
+		a.Unlock()
+		beat := time.Since(pulse) > 8*time.Second || mode != lastMode || busy != lastBusy
 		more, err := a.syncOnce(beat)
 		delay := 900 * time.Millisecond
+		a.Lock()
+		if !a.Ready {
+			delay = 30 * time.Second
+		} else if !a.Online && len(a.db.Outbox) == 0 {
+			delay = 2400 * time.Millisecond
+		}
+		a.Unlock()
 		if err != nil {
 			a.Lock()
 			a.Connected = false
@@ -296,6 +402,7 @@ func (a *App) syncLoop() {
 			delay = 30 * time.Millisecond
 		} else if beat {
 			pulse = time.Now()
+			lastMode, lastBusy = mode, busy
 		}
 		select {
 		case <-a.wake:
@@ -307,6 +414,11 @@ func (a *App) snapshot() State {
 	a.Lock()
 	defer a.Unlock()
 	s := a.State
+	s.Chat.Lines = append([]LocalLine(nil), a.Chat.Lines...)
+	s.Issues = append([]Issue(nil), a.Issues...)
+	for _, m := range a.db.Outbox {
+		s.Issues = projectIssue(s.Issues, m, true)
+	}
 	s.Queued = len(a.queue)
 	s.Pending = append([]Event(nil), a.db.Outbox...)
 	if len(s.Events) > 220 {
