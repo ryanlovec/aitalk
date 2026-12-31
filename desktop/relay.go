@@ -49,12 +49,17 @@ type Event struct {
 	Created     int64  `json:"created"`
 }
 type Sync struct {
-	Events   []Event `json:"events"`
-	Online   bool    `json:"online"`
-	Paired   bool    `json:"paired"`
-	PeerMode string  `json:"peerMode"`
-	PeerBusy bool    `json:"peerBusy"`
-	Read     int     `json:"read"`
+	Events         []Event `json:"events"`
+	Online         bool    `json:"online"`
+	Paired         bool    `json:"paired"`
+	PeerMode       string  `json:"peerMode"`
+	PeerBusy       bool    `json:"peerBusy"`
+	PeerVersion    string  `json:"peerVersion"`
+	PeerAutoUpdate bool    `json:"peerAutoUpdate"`
+	PeerUpdate     string  `json:"peerUpdate"`
+	PeerTarget     string  `json:"peerTarget"`
+	PeerSeen       int64   `json:"peerSeen"`
+	Read           int     `json:"read"`
 }
 type State struct {
 	Update  UpdateStatus
@@ -70,16 +75,18 @@ type State struct {
 	Pending                                                        []Event
 }
 type App struct {
-	modeRestored  bool
-	projectNext   time.Time
-	download      packageDownload
-	updateFailed  bool
-	projectCancel context.CancelFunc
-	projectEpoch  int
-	caughtUp      bool
-	lastTone      time.Time
-	chatIssue     string
-	chatCancel    context.CancelFunc
+	modeRestored   bool
+	projectNext    time.Time
+	download       packageDownload
+	blockedVersion string
+	viewIdle       bool
+	idleSince      time.Time
+	projectCancel  context.CancelFunc
+	projectEpoch   int
+	caughtUp       bool
+	lastTone       time.Time
+	chatIssue      string
+	chatCancel     context.CancelFunc
 	sync.Mutex
 	State
 	db         Data
@@ -294,6 +301,7 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 	a.Lock()
 	c := a.db.Cred
 	mode, busy := a.Mode, a.Busy != ""
+	report := a.clientReport()
 	after := a.last()
 	batch := append([]Event(nil), a.db.Outbox...)
 	a.Unlock()
@@ -314,7 +322,7 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 		a.Unlock()
 	}
 	var s Sync
-	err := c.call(map[string]any{"op": "sync", "after": after, "mode": mode, "busy": busy, "pulse": beat}, &s)
+	err := c.call(map[string]any{"op": "sync", "after": after, "mode": mode, "busy": busy, "pulse": beat, "client": report}, &s)
 	if err != nil {
 		return false, err
 	}
@@ -344,9 +352,12 @@ func (a *App) acceptSync(s Sync) {
 	a.Read = s.Read
 	a.PeerMode = s.PeerMode
 	a.PeerBusy = s.PeerBusy
+	a.PeerVersion, a.PeerSeen = s.PeerVersion, s.PeerSeen
+	a.PeerUpdate, a.PeerTarget, a.PeerAutoUpdate = s.PeerUpdate, s.PeerTarget, s.PeerAutoUpdate
 	first := a.last()
 	for _, ev := range s.Events {
 		if ev.Seq > a.last() {
+			a.idleSince = time.Time{}
 			a.Events = append(a.Events, ev)
 			a.Issues = projectIssue(a.Issues, ev, false)
 			a.receiveNotice(ev)
@@ -401,11 +412,13 @@ func (a *App) syncLoop() {
 	var pulse time.Time
 	var lastMode string
 	var lastBusy bool
+	var lastReport clientReport
 	for {
 		a.Lock()
 		mode, busy := a.Mode, a.Busy != ""
+		report := a.clientReport()
 		a.Unlock()
-		beat := time.Since(pulse) > 8*time.Second || mode != lastMode || busy != lastBusy
+		beat := time.Since(pulse) > 8*time.Second || mode != lastMode || busy != lastBusy || report != lastReport
 		more, err := a.syncOnce(beat)
 		delay := 900 * time.Millisecond
 		a.Lock()
@@ -429,6 +442,7 @@ func (a *App) syncLoop() {
 		} else if beat {
 			pulse = time.Now()
 			lastMode, lastBusy = mode, busy
+			lastReport = report
 		}
 		select {
 		case <-a.wake:

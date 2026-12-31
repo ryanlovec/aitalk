@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const desktopVersion = "0.7.1"
+const desktopVersion = "0.8.0"
 const publisherKey = "sdlxRYe19lx64kPSb2Fdd6079wXPGOveer9MixnvmoQ="
 const updateBase = "https://raw.githubusercontent.com/ryanlovec/aitalk/main/release/"
 const maxArchive = 40 << 20
@@ -53,6 +53,7 @@ type releaseIndex struct {
 type UpdateStatus struct {
 	Current, Available, Message           string
 	Disabled, Checking, Ready, Installing bool
+	Failed                                bool
 	Checked                               int64
 }
 type packageDownload struct {
@@ -174,35 +175,45 @@ func fetchRelease(ctx context.Context, key ed25519.PublicKey, current, platform 
 	return p, nil
 }
 
-func (a *App) updateLoop() {
-	time.Sleep(12 * time.Second)
-	for {
-		a.checkUpdate(false)
-		time.Sleep(10 * time.Minute)
-	}
-}
 func (a *App) checkUpdate(manual bool) {
 	a.Lock()
 	u := &a.Update
-	if u.Checking || u.Installing || u.Ready || (!manual && (u.Disabled || a.updateFailed)) {
+	if u.Checking || u.Installing || u.Ready || (!manual && u.Disabled) {
 		a.Unlock()
 		return
 	}
-	a.updateFailed = false
+	// Don't keep prompting the OS for a blocked build. Continue polling for
+	// a later release, or retry on an explicit local check.
+	current := desktopVersion
+	if !manual && a.blockedVersion != "" {
+		current = a.blockedVersion
+	}
+	previousMessage := u.Message
+	a.idleSince = time.Time{}
 	u.Checking = true
 	u.Message = "正在检查 GitHub 更新"
+	a.signal()
 	a.Unlock()
 	go func() {
-		p, err := fetchRelease(context.Background(), publisher(), desktopVersion, runtime.GOOS, releaseFile)
+		p, err := fetchRelease(context.Background(), publisher(), current, runtime.GOOS, releaseFile)
 		a.Lock()
 		defer a.Unlock()
+		defer a.signal()
 		u.Checking = false
 		u.Checked = time.Now().UnixMilli()
 		if err != nil {
+			u.Failed = true
 			u.Message = err.Error()
 			return
 		}
+		if !manual && a.blockedVersion != "" && len(p.data) == 0 {
+			u.Message = previousMessage
+			return
+		}
+		u.Failed = false
+		a.blockedVersion = ""
 		if len(p.data) == 0 {
+			u.Available = ""
 			u.Message = "当前已是最新版本"
 			return
 		}
@@ -224,8 +235,16 @@ func (a *App) updateAction(x Request) (any, error) {
 	}
 	switch x.Op {
 	case "autoUpdate":
+		if x.Mode != "off" && x.Mode != "on" {
+			return nil, errors.New("无效的更新设置")
+		}
 		a.db.NoUpdates = x.Mode == "off"
 		a.Update.Disabled = a.db.NoUpdates
+		a.idleSince = time.Time{}
+		if !a.Update.Disabled {
+			a.Update.Checked = 0
+		}
+		a.signal()
 		return true, a.save()
 	case "installUpdate":
 		if !a.Update.Ready || (a.Update.Disabled && x.Mode != "manual") {
@@ -234,12 +253,13 @@ func (a *App) updateAction(x Request) (any, error) {
 		if !a.idleForUpdate() {
 			return nil, errors.New("任务或消息处理完成后才能安装")
 		}
-		if x.Mode != "manual" && islandMode.Load() != collapsed {
-			return nil, errors.New("请收起灵动岛后再试")
+		if x.Mode != "manual" && (!a.canAutoInstall() || a.idleSince.IsZero() || time.Since(a.idleSince) < updateQuietPeriod) {
+			return nil, errors.New("有草稿或正在使用，请等待窗口空闲")
 		}
 		p := a.download
 		a.Update.Installing = true
 		a.Update.Message = "正在安装已验证的新版"
+		a.signal()
 		go a.install(p)
 		return true, nil
 	}

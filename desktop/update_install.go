@@ -143,8 +143,12 @@ func (a *App) install(p packageDownload) {
 		a.Update.Installing = false
 		a.Update.Ready = false
 		a.Update.Message = err.Error()
-		a.updateFailed = true
+		a.Update.Failed = true
+		a.blockedVersion = p.index.Version
+		a.Update.Available = ""
+		a.idleSince = time.Time{}
 		a.download = packageDownload{}
+		a.signal()
 		a.Unlock()
 		return
 	}

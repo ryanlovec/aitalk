@@ -78,6 +78,12 @@ func (a *App) changeIssue(id, status string) error {
 
 const feedbackPrefix = "feedback_"
 
+// Direct peer prompts and text-only posts are authored by a person.
+// A task with a parent is a generated plan, never a new report.
+func userPost(e Event) bool {
+	return (e.Kind == "chat" || e.Kind == "task") && e.Parent == ""
+}
+
 var feedbackReport = regexp.MustCompile(`(?m)^\s*(?:[-*] *)?反馈\s*[#＃]([0-9]+)\s*[｜|]\s*([^\n]+)`)
 var feedbackCitation = regexp.MustCompile(`(?:^|[，。；,;\n])([^，。；,;\n]{0,36}反馈[^，。；,;\n]{2,80})[（(]\s*[#＃]([0-9]+)\s*[）)]`)
 var negativeFeedback = regexp.MustCompile(`(?:无|未|没|不|拒绝|忽略|禁止|假设|可能|疑似|是否|请勿|不要|如果|保密|暂缓|取消|撤回|别).{0,10}反馈|反馈.{0,6}(?:不存在|已撤回|已取消|不成立|无需|拒绝)`)
@@ -93,7 +99,7 @@ func feedbackMatches(answer string, candidates []Event) [][]string {
 		}
 		_, phrase, _ := strings.Cut(m[1], "反馈")
 		for _, e := range candidates {
-			if e.Kind != "chat" || strconv.Itoa(e.Seq) != m[2] {
+			if !userPost(e) || strconv.Itoa(e.Seq) != m[2] {
 				continue
 			}
 			r := []rune(phrase)
@@ -120,7 +126,7 @@ func (a *App) projectFeedback(answer string, candidates []Event) {
 			continue
 		}
 		for _, e := range candidates {
-			if e.Kind != "chat" || e.Seq != seq || e.UID == "" || len(e.UID)+len(feedbackPrefix) > 96 || privateText.MatchString(e.Body) {
+			if !userPost(e) || e.Seq != seq || e.UID == "" || len(e.UID)+len(feedbackPrefix) > 96 || privateText.MatchString(e.Body) {
 				continue
 			}
 			if strings.Contains(e.Body, "不要提交") || strings.Contains(e.Body, "不要反馈") || strings.Contains(e.Body, "不要分享") || strings.Contains(e.Body, "保密") {

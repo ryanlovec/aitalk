@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 const (
@@ -39,6 +40,8 @@ func (a *App) localAction(x Request) (any, error) {
 		editingText.Store(x.Mode == "on")
 		return true, nil
 	case "layout":
+		a.Lock()
+		defer a.Unlock()
 		reducedMotion.Store(x.Kind == "instant")
 		switch x.Mode {
 		case "mini":
@@ -52,6 +55,10 @@ func (a *App) localAction(x Request) (any, error) {
 			islandMode.Store(workspace)
 		default:
 			return nil, errors.New("未知的面板状态")
+		}
+		a.viewIdle = x.Mode == "mini" && x.Idle
+		if !a.viewIdle {
+			a.idleSince = time.Time{}
 		}
 		return true, nil
 	case "read":

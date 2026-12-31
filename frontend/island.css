@@ -219,3 +219,19 @@ dialog{max-height:calc(100dvh - 36px - var(--inset));overflow:auto;scrollbar-wid
  .quick .quickHead{padding-inline:0;gap:2px}
 }
 @media(max-width:360px){.quick .jumpIssue span,.quick .jumpIssue b{display:none}.quick .channelTabs button{padding:5px 3px;font-size:11px}}
+.quickPeer{display:flex;align-items:center;flex:none;min-width:0;gap:7px;padding:4px 9px 3px;color:var(--muted);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+.quickPeer i{height:6px;width:6px;flex:none;border-radius:50%;background:var(--dim)}
+.quickPeer i.lit{background:var(--mint)}
+.quickPeer span,.quickPeer small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quickPeer small{font-size:inherit;margin-left:auto;color:var(--sky)}
+.quickPeer span{flex-shrink:0}
+.node small,.peerDetail{font-variant-numeric:tabular-nums}
+.node .peerPhase{color:var(--sky)}
+.node>div:last-child{min-width:0;overflow-wrap:anywhere}
+.peerDetail{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 12px;padding:13px 0;border-bottom:1px solid var(--line);font-size:13px}
+.peerDetail strong{font-weight:560;overflow-wrap:anywhere}
+.peerDetail small{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.5}
+.peerDetail span{color:var(--dim)}
+.peerDetail .online{color:var(--mint)}
+@media(max-width:380px){.quick .routes button{padding-inline:4px}.quickPeer{padding-inline:5px}}
+@media(max-height:435px){.quickPeer{padding-block:0}}

@@ -1,6 +1,14 @@
 const respond=(obj,status=200)=>Response.json(obj,{status,headers:{'Cache-Control':'no-store'}})
 const invalid=(status=403)=>respond({error:status},status)
 const valid=s=>typeof s==='string' && /^[a-zA-Z0-9_-]{25,96}$/.test(s)
+const version=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s)
+const phases=new Set(['idle','checking','current','waiting','ready','installing','retry','blocked'])
+// Only a bounded status report can travel with a heartbeat. A peer never
+// supplies an update URL, installer command, file path or local error text.
+function clientReport(c){
+ if(!version(c?.version)||typeof c.auto!=='boolean'||!phases.has(c.phase))return null
+ return JSON.stringify({peerVersion:c.version,peerAutoUpdate:c.auto,peerUpdate:c.phase,peerTarget:version(c.target)?c.target:''})
+}
 export default {
  async fetch(req,env) {
   const path=new URL(req.url).pathname
@@ -14,7 +22,7 @@ export default {
    if(!valid(key))return invalid()
    if(x.op==='join'){
     if(!valid(x.ticket)||key===env.OWNER)return invalid()
-    const ok=await stmt("UPDATE peers SET secret=?,invitation=NULL,expires=0,seen=?,cursor=0,mode='off' WHERE id='B' AND secret IS NULL AND invitation=? AND expires>?",key,now,x.ticket,now).run()
+    const ok=await stmt("UPDATE peers SET secret=?,invitation=NULL,expires=0,seen=?,cursor=0,mode='off',client=NULL WHERE id='B' AND secret IS NULL AND invitation=? AND expires>?",key,now,x.ticket,now).run()
     if(ok.meta.changes===1 || await stmt("SELECT 1 FROM peers WHERE id='B' AND secret=?",key).first())return respond({ok:true})
     return invalid(410)
    }
@@ -27,7 +35,7 @@ export default {
     return respond({ticket})
    }
    if(x.op==='revoke'){
-    await stmt("UPDATE peers SET secret=NULL,invitation=NULL,expires=0,seen=0,cursor=0,mode='off' WHERE id='B'").run()
+    await stmt("UPDATE peers SET secret=NULL,invitation=NULL,expires=0,seen=0,cursor=0,mode='off',client=NULL WHERE id='B'").run()
     return respond({ok:true})
    }
    if(x.op==='emit'){
@@ -45,14 +53,15 @@ export default {
    const mode=['read','write'].includes(x.mode)?x.mode+(x.busy===true?':busy':''):'off'
    const list=[
     stmt('SELECT seq,uid,sender,kind,body,parent,created FROM chat WHERE seq>? ORDER BY seq LIMIT 64',x.after),
-    stmt("SELECT seen,cursor,mode,secret IS NOT NULL AS paired FROM peers WHERE id=?",role==='A'?'B':'A')
+    stmt("SELECT seen,cursor,mode,client,secret IS NOT NULL AS paired FROM peers WHERE id=?",role==='A'?'B':'A')
    ]
-   if(x.pulse)list.push(stmt('UPDATE peers SET seen=?,cursor=?,mode=? WHERE id=?',now,x.after,mode,role))
+   if(x.pulse)list.push(stmt('UPDATE peers SET seen=?,cursor=?,mode=?,client=? WHERE id=?',now,x.after,mode,clientReport(x.client),role))
    const [messages,peers]=await env.DB.batch(list)
    const peer=peers.results[0]
    const online=now-peer.seen<30000
    const [peerMode,activity]=peer.mode.split(':')
-   return respond({events:messages.results,online,paired:role==='B'||!!peer.paired,peerMode,peerBusy:online&&activity==='busy',read:peer.cursor})
+   const details=peer.client?JSON.parse(peer.client):{}
+   return respond({events:messages.results,online,paired:role==='B'||!!peer.paired,peerMode,peerBusy:online&&activity==='busy',read:peer.cursor,peerSeen:peer.seen,...details})
   }catch(e){return invalid(500)}
  }
 }

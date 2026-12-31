@@ -9,10 +9,10 @@ import {CircleDot,MessageCircle} from 'lucide-react'
 import {timeline,FeedbackCard} from './feedback'
 import {useReadingPosition,ProjectPreview} from './history'
 import {Notice,useNotice} from './notice'
-const modes={off:'仅聊天',read:'只读',write:'项目内开发'}
+import {Device,PeerDetails,peerInfo} from './device'
 const types={chat:'群聊',plan:'双 AI 协作',task:'协作请求',start:'开始处理',result:'回复',error:'处理失败',review:'协作总结',advice:'回复',cancel:'请求取消',decline:'已拒绝'}
 function routesFor(peer){
- return [['chat','群聊',MessagesSquare,'输入消息，和对方聊聊…'],['plan','双 AI 协作',Twin,'一起讨论或完成任务，双方 Codex 会依次参与…'],['task',peer+' Codex',Terminal,'直接发给 '+peer+' 上的 Codex…']]
+ return [['task',peer+' Codex',Terminal,'发给 '+peer+' 的 Codex，直接在这里收到回复…'],['chat','仅群聊',MessagesSquare,'只发给对方，不触发协作任务…'],['plan','双 AI 协作',Twin,'一起讨论或完成任务，双方 Codex 会依次参与…']]
 }
 async function rpc(op,params={}){
  const r=await fetch('/local',{method:'POST',headers:{'X-Void-Control':'1','Content-Type':'application/json'},body:JSON.stringify({op,...params})})
@@ -20,10 +20,6 @@ async function rpc(op,params={}){
  const x=await r.json();if(x.error)throw Error(x.error);return x
 }
 function Mark(){return <svg viewBox="0 0 42 36" width="31" height="29" aria-hidden="true"><path fill="currentColor" d="M0 3h9l12 20 12-20h9L21 36Z"/><path fill="var(--mint)" d="M14 3h14l-7 12Z"/></svg>}
-function Node({a,me,status,live}){
- const Icon=a?Monitor:Laptop
- return <div className="node"><div className={'avatar '+(a?'sky':'lime')}><Icon size={19}/><i className={live?'lit':''}/></div><div><strong>{a?'Windows':'Mac'}</strong>{me&&<span className="tag">本机</span>}<small>{status}</small></div></div>
-}
 function Wave(){
  return <span className="wave" aria-hidden="true">{[0,1,2,3,4].map(i=><b key={i} style={{animationDelay:(-i*.17)+'s'}}/>)}</span>
 }
@@ -48,7 +44,7 @@ function Choice({items,chosen,select}){
  </div>
 }
 function Desk(){
- const [s,setS]=useState(null),[problem,setProblem]=useState(''),[tasksOpen,view]=useState(false),[msg,type]=useState(''),[route,to]=useState('chat'),[active,lock]=useState(false),[side,toggle]=useState(false),[page,show]=useState(''),[code,setCode]=useState(''),[dir,folder]=useState(''),[mode,setMode]=useState('off'),[hint,note]=useState(''),[light,flip]=useState(localStorage.vcLight!=='no'),[closed,close]=useState(false)
+ const [s,setS]=useState(null),[problem,setProblem]=useState(''),[tasksOpen,view]=useState(false),[msg,type]=useState(''),[route,to]=useState('task'),[active,lock]=useState(false),[side,toggle]=useState(false),[page,show]=useState(''),[code,setCode]=useState(''),[dir,folder]=useState(''),[mode,setMode]=useState('off'),[hint,note]=useState(''),[light,flip]=useState(localStorage.vcLight!=='no'),[closed,close]=useState(false)
  const [privateText,writePrivate]=useState(''),[peek,setPeek]=useState({}),[confirming,confirmAction]=useState('')
  const [channel,setChannel]=useState(localStorage.vcChannel||''),[preview,showPreview]=useState(null)
  const [jump,goIssue]=useState(null),lastFeedback=useRef(null)
@@ -106,25 +102,20 @@ function Desk(){
   return ()=>clearTimeout(timer)
  },[jump,visible,isPrivate,taskView,s?.Through,s?.Issues?.length])
  const surface=ui.folding?'mini':ui.screen==='mini'&&notice?'alert':ui.screen
+ const idle=surface==='mini'&&!ui.folding&&!hasDraft&&!page&&!active&&!notice
  useLayoutEffect(()=>{
   if(!native)return
   document.documentElement.dataset.surface=surface
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  rpc('layout',{mode:surface,kind:reduced?'instant':'motion'}).catch(e=>notify(e.message))
- },[surface])
+  rpc('layout',{mode:surface,idle,kind:reduced?'instant':'motion'}).catch(e=>notify(e.message))
+ },[surface,idle])
  const safeToRestart=!hasDraft&&!s?.Busy&&!s?.Queued&&!s?.Chat?.Working&&!s?.Project?.Working&&!s?.Pending?.length&&!(s?.online&&s?.peerBusy)
- const shouldInstall=ui.screen==='mini'&&!notice&&!peek.Working&&peek.CanUpdate&&peek.Update?.Ready&&!peek.Update?.Disabled&&!peek.Update?.Installing&&!hasDraft&&!page&&!active
- useEffect(()=>{
-  if(!shouldInstall)return
-  const timeout=setTimeout(()=>{rpc('installUpdate').catch(()=>{})},30000)
-  return ()=>clearTimeout(timeout)
- },[shouldInstall,peek.Update?.Available])
  const foldingCap=ui.folding?<div className="closingCap" aria-hidden="true"><Capsule info={peek} ui={ui}/></div>:null
  const banner=notice&&packet?<Notice event={notice} info={packet} compact={ui.screen==='mini'} open={dest=>{hideNotice();panel('group');if(dest==='issues')goIssue({seq:notice.Seq})}}/>:null
  if(closed)return <div className="waiting">已退出 VOID Control，可以关闭此窗口。</div>
  if(ui.screen==='mini')return banner||<Capsule ui={ui} info={peek}/>
  if(!s)return <div className="waiting">{problem}</div>
- const a=s.Role==='A',ok=s.Connected&&!problem,paired=s.paired,live=ok&&paired&&s.online,peer=!paired?'未配对':!ok?'未知':!live?'离线':modes[s.peerMode]||'在线'
+ const a=s.Role==='A',ok=s.Connected&&!problem,paired=s.paired,partner=peerInfo(s,ok),live=partner.live,peer=partner.access
  const busy=!!s.Busy||s.Queued>0||!!s.Pending?.length
  const peerText=a?'Mac':'Windows',home=a?'Windows':'Mac',routes=routesFor(peerText)
  const status=problem||s.Fault||s.Problem
@@ -169,7 +160,7 @@ function Desk(){
    <Orbit live={live} light={palette} paused={!!page||!!side}/>
    <div className="intro" key={taskView?'tasks':live?'live':paired?'paired':'idle'}>
    <h2>{taskView?'暂无任务':!paired?'连接你的 '+peerText:live?'设备已连接':'等待对端上线'}</h2>
-   <p>{taskView?'双方的协作请求、处理进展和回复会显示在这里。':!paired?(a?'在 Mac 打开 VOID Control，输入配对码即可加入。':'输入 Windows 上生成的配对码即可加入。'):live?'发送消息，或切换到「双 AI 协作」让两个 Codex 一起工作。':'对端上线后会补收这里的消息。'}</p>
+   <p>{taskView?'双方的协作请求、处理进展和回复会显示在这里。':!paired?(a?'在 Mac 打开 VOID Control，输入配对码即可加入。':'输入 Windows 上生成的配对码即可加入。'):live?'直接发送即可调用对方 Codex，也可切换到仅群聊或双 AI 协作。':'对端上线后会补收这里的消息。'}</p>
    {!paired&&!taskView&&<button className="accent" disabled={active} onClick={connect}><Link2/>{a?'生成配对码':'输入配对码'}</button>}
    {taskView&&<button className="border" onClick={()=>changeView(false)}>回到群聊<ChevronRight/></button>}
    {!compact&&paired&&live&&!taskView&&s.Mode==='off'&&<button className="accent" onClick={()=>open('settings')}>启用本机 Codex <ArrowUpRight/></button>}
@@ -206,13 +197,14 @@ function Desk(){
      <div className="grow"/>{!compact&&<span className="shortcut">Shift + Enter 换行</span>}
      <button className="send" aria-label="发送" disabled={active||!msg.trim()} onClick={send}><ArrowUp size={20}/></button>
     </div>}/>
-   {!compact&&<div className="foot"><span><Cloud/>{!paired?'尚未配对':route!=='chat'&&peer==='仅聊天'?peerText+' 需手动接受任务':live?peerText+' 在线 · '+peer:peerText+' '+peer}</span>{!taskView&&project.Thread&&(project.Working?<span>正在写入 Codex…</span>:project.Auto?<span>{project.Waiting?'等待自动同步':'Codex 自动同步已开启'}</span>:project.Waiting?<button className="projectLink" disabled={active} onClick={previewProject}>同步新消息</button>:<span>已连接 Codex</span>)}</div>}
+   {!compact&&<div className="foot"><span><Cloud/>{!paired?'尚未配对':route!=='chat'&&(!live||peer==='仅聊天')?peerText+' '+peer+' · 需手动接受':peerText+' · '+partner.summary}</span>{!taskView&&project.Thread&&(project.Working?<span>正在写入 Codex…</span>:project.Auto?<span>{project.Waiting?'等待自动同步':'Codex 自动同步已开启'}</span>:project.Waiting?<button className="projectLink" disabled={active} onClick={previewProject}>同步新消息</button>:<span>已连接 Codex</span>)}</div>}
    {s.Project?.Error&&<div className="quickError" role="alert">{s.Project.Error}</div>}
   </footer></>
  return <ConfigProvider theme={{algorithm:palette?theme.defaultAlgorithm:theme.darkAlgorithm,token:{colorPrimary:palette?'#395fd1':'#b9ceff',fontSize:14,fontFamily:'inherit'}}}>
  {foldingCap}
  {compact?<section className="quick">
   <IslandHeader {...{s,isPrivate,links}} select={choose} openPanel={panel}/>
+  {!isPrivate&&paired&&<div className="quickPeer" title={partner.detail}><i className={live?'lit':''}/><span>{peerText} · {partner.summary}</span>{partner.phase&&<small>{partner.phase}</small>}</div>}
   {!isPrivate&&(status||hint)&&<div className="quickError" role="alert">{hint||status}</div>}
   {content}
   {banner}
@@ -225,8 +217,8 @@ function Desk(){
   <button className="nav" aria-pressed={isPrivate} onClick={()=>choose('private')}><MessageCircle/>本机私聊</button>
   <button className="nav" aria-pressed={taskView} onClick={()=>changeView(true)}><ListChecks/>任务记录{ongoing>0&&<b>{ongoing}</b>}</button>
   <div className="caption">设备</div>
-  <Node a me={a} status={a?modes[s.Mode]:peer} live={a?ok:live}/>
-  <Node me={!a} status={a?peer:modes[s.Mode]} live={a?live:ok}/>
+  <Device windows local={a} state={s} peer={partner} connected={ok}/>
+  <Device local={!a} state={s} peer={partner} connected={ok}/>
   <div className="grow"/>
   <button className="nav" onClick={()=>open('settings')}><SlidersHorizontal/>协作设置{s.Update?.Ready&&<b>可升级</b>}</button>
   <div className="profile"><span className="avatar"><UserRound/></span><div><strong>本机 Codex</strong><small>{s.CLI}</small></div><button className="icon" aria-label="退出本机程序" title="退出本机程序" onClick={()=>open('quit')}><Power/></button></div>
@@ -260,11 +252,12 @@ function Desk(){
    <div className="line"><strong>VOID Control {s.Update.Current}</strong><span className="grow"/>
     <label><input type="checkbox" checked={!s.Update.Disabled} disabled={active||s.Update.Installing} onChange={e=>act(()=>rpc('autoUpdate',{mode:e.target.checked?'on':'off'}))}/>空闲自动升级</label>
    </div>
-   <div className="line"><small role="status">{s.Update.Installing?'正在升级，请稍等':s.Update.Ready?(safeToRestart?'已验证 '+s.Update.Available+'，将保留当前设置':'请先发送或清空草稿，并等待任务完成'):s.Update.Message||(s.Update.Disabled?'已暂停自动检查':'启动时和每 10 分钟检查 GitHub')}</small><span className="grow"/>
+   <div className="line"><small role="status">{s.Update.Installing?'正在升级，请稍等':s.Update.Ready?(safeToRestart?'已验证 '+s.Update.Available+'，将保留当前设置':'请先发送或清空草稿，并等待任务完成'):s.Update.Message||(s.Update.Disabled?'已暂停自动检查':'启动时和每 2 分钟检查 GitHub')}</small><span className="grow"/>
     {s.Update.Ready?<button className="border" disabled={active||s.Update.Installing||!safeToRestart} onClick={()=>act(async()=>{await rpc('installUpdate',{mode:'manual'});notify('已开始升级，配对会保留')})}>安装并重启</button>
     :<button className="border" disabled={active||s.Update.Checking} onClick={()=>act(()=>rpc('checkUpdate'))}>{s.Update.Checking?'检查中…':'检查更新'}</button>}
    </div>
   </div>}
+  {paired&&<PeerDetails peer={partner}/>}
   <div className="line login"><span>{s.CLI}</span><div className="grow"/><button disabled={active} className="border" onClick={()=>act(async()=>{await rpc('detect');setS(await rpc('state'))})}><RefreshCw/>检测</button></div>
   <div className="prefRow syncPref">
    <label><input type="checkbox" checked={!!project.Auto} disabled={!project.Thread||active||project.Working} onChange={e=>act(()=>rpc('autoProject',{mode:e.target.checked?'on':'off',folder:s.Folder}))}/>自动同步到 Codex</label>
@@ -279,7 +272,7 @@ function Desk(){
   <p>项目续聊和协作任务按此目录归档。两台设备可使用各自的本地路径。私聊独立保存。</p>
   <label>Codex 权限<select value={mode} onChange={e=>{setMode(e.target.value);confirmAction('')}}><option value="off">仅聊天 · 暂停协作</option><option value="read">只读 · 分析与检查</option><option value="write">开发 · 项目内写入与测试</option></select></label>
   <p>启用后，本机 Codex 会自动处理新请求并保留任务会话。旧请求需手动接受。</p>
-  <p>默认允许修改当前项目，重启后保留本机选择。普通聊天和反馈不会执行文件操作。</p>
+  <p>默认允许修改当前项目，重启后保留本机选择。项目聊天默认调用对方 Codex。仅群聊和反馈不会执行文件操作。</p>
   <div className="end"><button className="accent" disabled={active} onClick={()=>act(async()=>{await rpc('arm',{folder:dir.trim(),mode});setS(await rpc('state'));show('')})}>保存设置</button></div>
  </>:page==='quit'?<><p>退出后会停止监听并取消本机正在执行的工作。</p><div className="end"><button className="border" onClick={()=>show('')}>取消</button><button className="stop" onClick={()=>act(async()=>{await rpc('quit');close(true);window.close()})}>退出程序</button></div></>:page==='pair'?<>
   {paired&&(ok||a)?<>

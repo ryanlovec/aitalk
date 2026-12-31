@@ -21,6 +21,7 @@ var buildRole string
 type Request struct {
 	Op, Body, Kind, Parent, Folder, Mode string
 	Through                              int
+	Idle                                 bool
 }
 
 func (a *App) action(x Request) (any, error) {
