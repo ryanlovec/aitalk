@@ -181,6 +181,8 @@ type threadItem struct {
 	Content           []struct{ Type, Text string }
 }
 
+var errActiveWriter = errors.New("Codex 正在使用这段会话。请在原窗口继续或结束本轮后重试")
+
 type appServer struct {
 	in  *json.Encoder
 	out *bufio.Scanner
@@ -224,8 +226,8 @@ func (c *appServer) call(method string, params any, destination any) error {
 			continue
 		}
 		if f.Error != nil {
-			if strings.Contains(f.Error.Message, "writer") || strings.Contains(f.Error.Message, "in use") {
-				return errors.New("Codex 正在使用这段会话。请在原窗口继续或结束本轮后重试")
+			if strings.Contains(f.Error.Message, "active writer") || strings.Contains(f.Error.Message, "thread is in use") {
+				return errActiveWriter
 			}
 			if strings.Contains(f.Error.Message, "archived") {
 				return errors.New("这段对话已归档，请先在 Codex 中恢复")
@@ -311,6 +313,7 @@ func (c *appServer) complete(id string, update func(string)) (string, error) {
 
 type sessionPurpose struct {
 	name, instructions string
+	batchID            string
 	accepted           func() error
 }
 
@@ -369,7 +372,21 @@ func (s *appServer) talk(dir, ref, text string, reload bool, saveID func(string)
 		opts["excludeTurns"] = true
 	}
 	var result struct{ Thread struct{ ID string } }
+	if ref != "" && purpose.batchID != "" {
+		// Reconcile a pending turn before sending anything, including after
+		// the desktop has released its writer or VOID has restarted.
+		answer, found, err := s.projectReply(ref, text)
+		if err != nil {
+			return "", err
+		}
+		if found {
+			return s.waitProject(ref, text, answer, purpose.accepted)
+		}
+	}
 	if err := s.call(op, opts, &result); err != nil {
+		if errors.Is(err, errActiveWriter) && ref != "" && purpose.batchID != "" {
+			return s.queueProject(ref, text, purpose)
+		}
 		return "", err
 	}
 	id := result.Thread.ID

@@ -26,7 +26,7 @@ func TestLocalProjectHistory(t *testing.T) {
 	if len(a.queue) != 0 || a.Project.Working {
 		t.Fatal("viewing history started a model")
 	}
-	a.db.Projects = map[string]projectRef{a.Folder: {"project-ref-9999", 3}}
+	a.db.Projects = map[string]projectRef{a.Folder: {Thread: "project-ref-9999", Through: 3}}
 	p = a.projectHistory(4)
 	if p.Count != 1 || !p.Thread || strings.Contains(p.Text, "project chat") {
 		t.Fatal("handoff duplicated history")

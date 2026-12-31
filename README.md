@@ -1,8 +1,8 @@
 # VOID Control
 
-Windows 与 Apple Silicon Mac 之间的平级协作工具。0.7.0 支持顶部灵动岛、Codex 本机会话、聊天内反馈卡片 和双向消息提醒。灵动岛收起、悬停展开和收到提醒时都保持黑色。进入协作区后默认为浅色。两个尺寸都可查看项目聊天和本机私聊。
+Windows 与 Apple Silicon Mac 之间的平级协作工具。0.7.1 支持顶部灵动岛、Codex 本机会话、聊天内反馈卡片和双向消息提醒。灵动岛收起、悬停展开和收到提醒时都保持黑色。进入协作区后默认为浅色。两个尺寸都可查看项目聊天和本机私聊。
 
-**[下载 Apple Silicon 版 0.7.0](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Mac-AppleSilicon.zip?version=0.7.0)**　·　[下载 Windows x64 版 0.7.0](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Windows-x64.zip?version=0.7.0)　·　[给 Mac 端 Codex 的安装和联调提示词](MAC_CODEX.md)
+**[下载 Apple Silicon 版 0.7.1](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Mac-AppleSilicon.zip?version=0.7.1)**　·　[下载 Windows x64 版 0.7.1](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Windows-x64.zip?version=0.7.1)　·　[给 Mac 端 Codex 的安装和联调提示词](MAC_CODEX.md)
 
 ## 连接
 
@@ -16,7 +16,7 @@ Windows 与 Apple Silicon Mac 之间的平级协作工具。0.7.0 支持顶部�
 - 配对后可在两个窗口切换「项目聊天」和「本机私聊」。项目聊天展示同一房间最近 220 个事件中的群聊、任务、回复和送达状态。切换大小保留频道和输入中的文字。群聊历史由私有中继补收，离线时等待连接。项目聊天完成会话绑定并开启自动同步后，会分批调用本机 Codex。
 - 「协作设置 → 固定项目目录」决定本机 Codex 会话归属，双方的路径可以不同。即使只聊天也能保存。更换目录不会创建另一个中继房间。保留初次启动时的默认目录也能使用。
 - 在项目聊天发送或收到首条消息后，点击「连接 Codex」。预览内容并选择「创建并自动同步」，即可在桌面端打开「VOID Control · 项目聊天」。以后只需点小窗或大窗顶部的「打开 Codex」。两台设备分别连接自己的本机会话，无法直接打开对方账户的聊天。已有 0.6.0 项目会话的设备在「协作设置」勾选「自动同步到 Codex」即可继续。
-- 开启后，空闲时合并约 5 秒内的消息，按顺序追加到同一项目会话，每批最多 24 条、约 12000 字，超长单条可能截短。每批使用一次本机模型额度。只追加群聊和协作内容，不包含私聊原文、反馈卡片或待发送消息。聊天仅做记录，不会执行原文里的操作。关闭同步后仍可在大窗点击「同步新消息」。已归档、被占用或登录失效时请查看界面提示。
+- 开启后，空闲时合并约 5 秒内的消息，按顺序追加到同一项目会话，每批最多 24 条、约 12000 字，超长单条可能截短。每批使用一次本机模型额度。只追加群聊和协作内容，不包含私聊原文、反馈卡片或待发送消息。聊天仅做记录，不会执行原文里的操作。关闭同步后仍可在大窗点击「同步新消息」。当桌面端正占用项目会话时，支持会话队列的 Codex 版本可以把新消息排入原会话。同步只匹配所在批次，桌面插话会保留在本机。已归档、队列不受支持或登录失效时，请查看界面提示。
 - 新版在本机实际执行的协作任务会保存对应会话。点击记录旁的「在 Codex 查看任务」可打开。旧版临时任务可以从项目聊天预览带入一个新会话。对端的个人 Codex 会话不会写入本机。解配会清空本机的项目和任务对应关系，Codex 原有会话由本人管理。
 
 - **私聊**　在灵动岛中与本机 Codex 对话。通过 Codex App Server 创建可续接的本地线程。可选「在 Codex 中继续」，或者在协作设置中复制 `codex resume` 命令。回到灵动岛点刷新，读取同一个会话的最近消息。一次只从一个窗口发送，不会扫描其他对话。

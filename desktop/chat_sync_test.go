@@ -117,6 +117,8 @@ func main(){
   switch req.Method{
    case "initialize":enc.Encode(map[string]any{"id":req.ID,"result":map[string]any{}})
    case "initialized":
+   case "thread/turns/list":
+    enc.Encode(map[string]any{"id":req.ID,"result":map[string]any{"data":[]any{}}})
    case "thread/resume":
     if req.Params.ThreadID!="project-only-123"{os.Exit(4)}
     enc.Encode(map[string]any{"id":req.ID,"result":map[string]any{"thread":map[string]any{"id":req.Params.ThreadID}}})
@@ -150,7 +152,7 @@ func main(){
 	a.CLI = "ChatGPT 已登录"
 	a.Chat.Lines = []LocalLine{{User: true, Text: "private-line"}}
 	a.acceptSync(Sync{Paired: true, Events: []Event{{Kind: "chat", Body: "previous", Sender: "A", Seq: 3}}})
-	a.db.Projects = map[string]projectRef{a.Folder: {"project-only-123", 3}}
+	a.db.Projects = map[string]projectRef{a.Folder: {Thread: "project-only-123", Through: 3}}
 	if _, err := a.action(Request{Op: "autoProject", Folder: a.Folder, Mode: "on"}); err != nil {
 		t.Fatal(err)
 	}

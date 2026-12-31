@@ -79,6 +79,34 @@ func (a *App) changeIssue(id, status string) error {
 const feedbackPrefix = "feedback_"
 
 var feedbackReport = regexp.MustCompile(`(?m)^\s*(?:[-*] *)?反馈\s*[#＃]([0-9]+)\s*[｜|]\s*([^\n]+)`)
+var feedbackCitation = regexp.MustCompile(`(?:^|[，。；,;\n])([^，。；,;\n]{0,36}反馈[^，。；,;\n]{2,80})[（(]\s*[#＃]([0-9]+)\s*[）)]`)
+var negativeFeedback = regexp.MustCompile(`(?:无|未|没|不|拒绝|忽略|禁止|假设|可能|疑似|是否|请勿|不要|如果|保密|暂缓|取消|撤回|别).{0,10}反馈|反馈.{0,6}(?:不存在|已撤回|已取消|不成立|无需|拒绝)`)
+
+// A desktop-owned session may phrase a finding as “用户反馈…（#编号）”.
+// Require a positive attribution, an explicit source and a shared phrase.
+// Only the original group message may be used in the resulting card.
+func feedbackMatches(answer string, candidates []Event) [][]string {
+	matches := feedbackReport.FindAllStringSubmatch(answer, 24)
+	for _, m := range feedbackCitation.FindAllStringSubmatch(answer, 24) {
+		if negativeFeedback.MatchString(m[1]) {
+			continue
+		}
+		_, phrase, _ := strings.Cut(m[1], "反馈")
+		for _, e := range candidates {
+			if e.Kind != "chat" || strconv.Itoa(e.Seq) != m[2] {
+				continue
+			}
+			r := []rune(phrase)
+			for i := 4; i <= len(r); i++ {
+				if strings.Contains(e.Body, string(r[i-4:i])) {
+					matches = append(matches, []string{m[0], m[2], ""})
+					break
+				}
+			}
+		}
+	}
+	return matches
+}
 
 // Only publish text the participants already shared. A model can identify
 // a message and a short quote, never substitute a private desktop reply.
@@ -86,7 +114,7 @@ func (a *App) projectFeedback(answer string, candidates []Event) {
 	if a.db.NoFeedback || !a.Paired {
 		return
 	}
-	for _, m := range feedbackReport.FindAllStringSubmatch(answer, 24) {
+	for _, m := range feedbackMatches(answer, candidates) {
 		seq, err := strconv.Atoi(m[1])
 		if err != nil {
 			continue
