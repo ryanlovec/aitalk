@@ -1,0 +1,12 @@
+.DS_Store
+*.dat
+*.tmp
+*.log
+*.exe
+.env
+.env.*
+.openai/
+node_modules/
+dist/
+release/checkmac
+desktop/void-control
