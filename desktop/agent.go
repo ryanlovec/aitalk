@@ -103,6 +103,7 @@ func (a *App) arm(mode, dir string) error {
 				return errors.New("请等待项目聊天同步完成后再切换目录")
 			}
 			a.Project = projectStatus{}
+			a.projectNext = time.Time{}
 		}
 		a.Folder = real
 		a.db.Folder = real
@@ -116,6 +117,26 @@ func (a *App) arm(mode, dir string) error {
 	a.signal()
 	return a.save()
 }
+
+// Arm after catching up, never while replaying a room's backlog. Explicit
+// read-only and paused choices survive restarts and signed upgrades.
+func (a *App) restoreMode() {
+	if a.modeRestored || !a.caughtUp || !a.Paired || !a.Connected || a.Update.Installing || a.CLI != "ChatGPT 已登录" {
+		return
+	}
+	mode := a.db.PreferredMode
+	if mode == "" {
+		mode = "write"
+	}
+	a.modeRestored = true
+	if mode == "off" {
+		return
+	}
+	if err := a.arm(mode, a.Folder); err != nil {
+		a.Fault = "未能恢复项目权限，请检查协作设置中的目录"
+	}
+}
+
 func (a *App) worker() {
 	for e := range a.queue {
 		a.Lock()

@@ -10,7 +10,7 @@ import (
 
 func TestLocalProjectHistory(t *testing.T) {
 	a := testClient(t, "A")
-	a.Chat.Lines = []LocalLine{{true, "private-only"}}
+	a.Chat.Lines = []LocalLine{{User: true, Text: "private-only"}}
 	a.db.Outbox = []Event{{Kind: "chat", Body: "not-delivered"}}
 	a.db.Thread = "private-local-1234"
 	a.acceptSync(Sync{Paired: true, Online: true, Events: []Event{
@@ -82,7 +82,7 @@ func TestProjectContinuationProtocol(t *testing.T) {
 				t.Fatal("different target")
 			}
 			return nil
-		}, nil, func(string) {}, sessionPurpose{"Project", projectInstructions})
+		}, nil, func(string) {}, sessionPurpose{name: "Project", instructions: projectInstructions})
 		sent := wire.String()
 		if err != nil || answer != "ok" || strings.Contains(sent, issueDivider) || strings.Contains(sent, "thread/turns/list") || strings.Contains(sent, "thread/resume") != resume || !strings.Contains(sent, `"sandbox":"read-only"`) {
 			t.Fatal("unsafe project protocol", err)

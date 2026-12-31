@@ -37,7 +37,7 @@ func (a *App) action(x Request) (any, error) {
 		a.Lock()
 		defer a.Unlock()
 		return a.Update, nil
-	case "projectPreview", "projectContinue", "openProject", "openTask":
+	case "projectPreview", "projectContinue", "openProject", "openTask", "autoProject":
 		return a.projectAction(x)
 	case "state":
 		return a.snapshot(), nil
@@ -58,7 +58,13 @@ func (a *App) action(x Request) (any, error) {
 	case "arm":
 		a.Lock()
 		defer a.Unlock()
-		return true, a.arm(x.Mode, x.Folder)
+		if err := a.arm(x.Mode, x.Folder); err != nil {
+			return nil, err
+		}
+		a.modeRestored = true
+		a.db.PreferredMode = x.Mode
+		a.Fault = ""
+		return true, a.save()
 	case "send":
 		if strings.TrimSpace(x.Body) == "" || len([]rune(x.Body)) > 12000 {
 			return nil, errors.New("请输入 1 到 12000 个字符")

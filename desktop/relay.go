@@ -24,6 +24,8 @@ var client = &http.Client{Timeout: 16 * time.Second, CheckRedirect: func(*http.R
 type Credentials struct{ Service, Key string }
 type Invite struct{ Service, Ticket string }
 type Data struct {
+	PreferredMode        string
+	AutoProjects         map[string]int
 	NoUpdates            bool
 	Projects             map[string]projectRef
 	TaskThreads          map[string]taskRef
@@ -68,6 +70,8 @@ type State struct {
 	Pending                                                        []Event
 }
 type App struct {
+	modeRestored  bool
+	projectNext   time.Time
 	download      packageDownload
 	updateFailed  bool
 	projectCancel context.CancelFunc
@@ -202,6 +206,7 @@ func (a *App) unlink() error {
 	a.Lock()
 	defer a.Unlock()
 	a.resetProjects()
+	a.modeRestored = false
 	a.Paired = false
 	a.Online = false
 	a.arm("off", "")
@@ -237,6 +242,7 @@ func (a *App) join(code string) error {
 	defer a.Unlock()
 	a.arm("off", "")
 	a.resetProjects()
+	a.modeRestored = false
 	a.db.Cred = c
 	a.Sync = Sync{}
 	a.Issues = nil
@@ -260,13 +266,16 @@ func (a *App) emit(kind, body, parent string) error {
 	return a.enqueue(kind, body, parent)
 }
 func (a *App) enqueue(kind, body, parent string) error {
+	return a.enqueueID(randomID(), kind, body, parent)
+}
+func (a *App) enqueueID(id, kind, body, parent string) error {
 	if !a.Ready {
 		return errors.New("请先配对")
 	}
 	if len([]rune(body)) > 22000 {
 		body = string([]rune(body)[:22000]) + "…（消息已截短）"
 	}
-	ev := Event{UID: randomID(), Kind: kind, Body: body, Parent: parent, Sender: a.Role, Created: time.Now().UnixMilli()}
+	ev := Event{UID: id, Kind: kind, Body: body, Parent: parent, Sender: a.Role, Created: time.Now().UnixMilli()}
 	a.db.Outbox = append(a.db.Outbox, ev)
 	if err := a.save(); err != nil {
 		a.db.Outbox = a.db.Outbox[:len(a.db.Outbox)-1]
@@ -315,6 +324,8 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 		return false, nil
 	}
 	a.acceptSync(s)
+	a.restoreMode()
+	a.syncProject(time.Now())
 	return len(s.Events) > 0, nil
 }
 
@@ -322,6 +333,7 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 func (a *App) acceptSync(s Sync) {
 	if a.Paired && !s.Paired {
 		a.resetProjects()
+		a.modeRestored = false
 		a.arm("off", "")
 	}
 	a.Status = "中继在线"
@@ -339,7 +351,7 @@ func (a *App) acceptSync(s Sync) {
 			a.Issues = projectIssue(a.Issues, ev, false)
 			a.receiveNotice(ev)
 			if ev.Kind == "issue" && ev.UID == a.chatIssue {
-				a.Chat.Note = "问题摘要已同步至 Issues"
+				a.Chat.Note = ""
 				a.chatIssue = ""
 			}
 		}
@@ -440,6 +452,11 @@ func (a *App) snapshot() State {
 	}
 	s.Events = append([]Event(nil), s.Events...)
 	s.Project.Thread = a.db.Projects[a.Folder].Thread != ""
+	s.Project.Through = a.db.Projects[a.Folder].Through
+	_, s.Project.Auto = a.db.AutoProjects[a.Folder]
+	if s.Project.Thread && a.last() > s.Project.Through {
+		s.Project.Waiting = a.projectHistory(a.last()).Count > 0
+	}
 	for i, ev := range s.Events {
 		ref := a.db.TaskThreads[ev.UID]
 		s.Events[i].LocalThread = ref.Folder == a.Folder && threadPattern.MatchString(ref.Thread)

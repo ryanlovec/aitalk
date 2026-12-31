@@ -46,11 +46,13 @@ export function useReadingPosition(visible,channel,screen,last){
 export function ProjectPreview({preview,active,confirm,settings}){
  return <>
   <p className="projectPath" title={preview.Folder}>{preview.Folder}</p>
-  <p>{preview.Thread?'接着上次的项目会话':'在该目录新建项目会话'}，把下方 {preview.Count} 条记录交给本机 Codex 整理。会使用一次模型额度，回复仅在本机显示。</p>
+  <p>{preview.Thread?'接着上次的项目会话':'在该目录新建项目会话'}，把下方 {preview.Count} 条记录交给本机 Codex 整理。本批使用一次模型额度。回复保留在本机。</p>
   <pre className="projectExcerpt">{preview.Text}</pre>
-  <p>{preview.Limited?'仅包含最近一部分记录。':''}不包含本机私聊、Issues 或待发送消息。不会自动执行聊天里的操作。</p>
-  <div className="end"><button onClick={settings}>更改项目目录</button>
-   <button className="accent" disabled={active||!preview.Count} onClick={confirm}>{preview.Thread?'同步并继续':'创建项目会话'}<ArrowUpRight/></button>
+  <p>{preview.Limited?'本批只包含部分记录。':''}不包含本机私聊、Issues 或待发送消息。不会自动执行聊天里的操作。</p>
+  <p>自动同步会合并短时间内的新消息，每批调用一次 Codex。识别到具体问题时，聊天内会出现一张双方可见的反馈卡片。</p>
+  <div className="end"><button onClick={settings}>更改目录</button>
+   <button disabled={active||!preview.Count} onClick={()=>confirm('once')}>仅本次</button>
+   <button className="accent" disabled={active||!preview.Count} onClick={()=>confirm('auto')}>{preview.Thread?'打开自动同步':'创建并自动同步'}<ArrowUpRight/></button>
   </div>
  </>
 }

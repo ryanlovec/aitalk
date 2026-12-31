@@ -76,6 +76,7 @@ func runIsland(origin, dir string) bool {
 		}
 	}
 	var resizing bool
+	topmost := true
 	apply := func() {
 		if resizing {
 			return
@@ -122,7 +123,7 @@ func runIsland(origin, dir string) bool {
 		changed := w != frameWidth || h != frameHeight
 		if changed {
 			frameWidth, frameHeight = w, h
-			wm("SetWindowPos", hwnd, ^uintptr(0), uintptr((screenWidth-w)/2), 0, uintptr(w), uintptr(h), 0x0010|0x0100)
+			wm("SetWindowPos", hwnd, 0, uintptr((screenWidth-w)/2), 0, uintptr(w), uintptr(h), 0x0010|0x0100|0x0004)
 			backing = view
 		}
 		shape(int(math.Round(frame.width)), int(math.Round(frame.height)), int(math.Round(frame.radius)))
@@ -135,6 +136,14 @@ func runIsland(origin, dir string) bool {
 	callback := syscall.NewCallback(func(h uintptr, msg uint32, w, l uintptr) uintptr {
 		switch msg {
 		case 0x0113:
+			if front := islandLayer(islandMode.Load(), editingText.Load()) != 0; ready && topmost != front {
+				topmost = front
+				order := ^uintptr(0)
+				if !front {
+					order = ^uintptr(1)
+				}
+				wm("SetWindowPos", hwnd, order, 0, 0, 0, 0, 0x0010|0x0001|0x0002)
+			}
 			if ready && (moving || current != islandMode.Load()) {
 				apply()
 			}

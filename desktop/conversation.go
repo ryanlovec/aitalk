@@ -18,8 +18,9 @@ import (
 // The island owns one local, persistent user thread. Only its ID is kept in
 // the device config. Neither the ID nor the private transcript is a relay event.
 type LocalLine struct {
-	User bool
-	Text string
+	User     bool
+	Text     string
+	Feedback string `json:"Feedback,omitempty"`
 }
 type Conversation struct {
 	Thread                string
@@ -84,7 +85,7 @@ func (a *App) beginConversation(text string, reload bool) error {
 	a.chatIssue = ""
 	a.Chat.Partial = ""
 	if !reload {
-		a.Chat.Lines = append(a.Chat.Lines, LocalLine{true, text})
+		a.Chat.Lines = append(a.Chat.Lines, LocalLine{User: true, Text: text})
 	}
 	go a.converse(ctx, cancel, dir, a.db.Thread, text, reload)
 	return nil
@@ -104,7 +105,7 @@ func (a *App) converse(ctx context.Context, cancel context.CancelFunc, dir, ref,
 	}
 	history := func(lines []LocalLine) {
 		if !reload {
-			lines = append(lines, LocalLine{true, text})
+			lines = append(lines, LocalLine{User: true, Text: text})
 		}
 		a.Lock()
 		a.Chat.Lines = lines
@@ -133,7 +134,7 @@ func (a *App) converse(ctx context.Context, cancel context.CancelFunc, dir, ref,
 func (a *App) handleReply(text, answer string) {
 	reply, issue := splitAnswer(answer)
 	if reply != "" {
-		a.Chat.Lines = append(a.Chat.Lines, LocalLine{false, reply})
+		a.Chat.Lines = append(a.Chat.Lines, LocalLine{Text: reply})
 	}
 	if n := len(a.Chat.Lines); n > 60 {
 		a.Chat.Lines = a.Chat.Lines[n-60:]
@@ -146,7 +147,7 @@ func (a *App) handleReply(text, answer string) {
 	}
 	if a.db.NoFeedback || !a.Paired || privateText.MatchString(text) || strings.Contains(text, issueDivider) {
 		a.Chat.Note = "本次反馈留在本机，未分享"
-		a.Chat.Lines = append(a.Chat.Lines, LocalLine{false, issue})
+		a.Chat.Lines = append(a.Chat.Lines, LocalLine{Text: issue})
 		return
 	}
 	if err := a.postIssueLocked(issue); err != nil {
@@ -154,7 +155,10 @@ func (a *App) handleReply(text, answer string) {
 		return
 	}
 	a.chatIssue = a.db.Outbox[len(a.db.Outbox)-1].UID
-	a.Chat.Note = "已加入 Issues，等待中继确认"
+	if reply != "" && len(a.Chat.Lines) > 0 {
+		a.Chat.Lines[len(a.Chat.Lines)-1].Feedback = issue
+	}
+	a.Chat.Note = "正在将反馈卡片同步到项目聊天"
 }
 
 type frame struct {
@@ -255,13 +259,13 @@ func (c *appServer) history(id string) ([]LocalLine, error) {
 			if m.Type == "userMessage" {
 				for _, part := range m.Content {
 					if part.Type == "text" {
-						lines = append(lines, LocalLine{true, part.Text})
+						lines = append(lines, LocalLine{User: true, Text: part.Text})
 					}
 				}
 			} else if m.Type == "agentMessage" && m.Phase != "commentary" {
-				v, _ := splitAnswer(m.Text)
+				v, feedback := splitAnswer(m.Text)
 				if v != "" {
-					lines = append(lines, LocalLine{false, v})
+					lines = append(lines, LocalLine{Text: v, Feedback: feedback})
 				}
 			}
 		}
@@ -305,9 +309,12 @@ func (c *appServer) complete(id string, update func(string)) (string, error) {
 	}
 }
 
-type sessionPurpose struct{ name, instructions string }
+type sessionPurpose struct {
+	name, instructions string
+	accepted           func() error
+}
 
-var privateSession = sessionPurpose{"VOID Control · 私聊", islandInstructions}
+var privateSession = sessionPurpose{name: "VOID Control · 私聊", instructions: islandInstructions}
 
 func sessionTurn(ctx context.Context, dir, ref, text string, reload bool, saveID func(string) error, history func([]LocalLine), update func(string), purpose sessionPurpose) (string, error) {
 	cmd := exec.CommandContext(ctx, cliPath, "app-server", "--listen", "stdio://", "--forced-login-method", "chatgpt")
@@ -380,6 +387,11 @@ func (s *appServer) talk(dir, ref, text string, reload bool, saveID func(string)
 	input := []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}}
 	if err := s.call("turn/start", map[string]any{"threadId": id, "input": input}, nil); err != nil {
 		return "", err
+	}
+	if purpose.accepted != nil {
+		if err := purpose.accepted(); err != nil {
+			return "", err
+		}
 	}
 	return s.complete(id, update)
 }

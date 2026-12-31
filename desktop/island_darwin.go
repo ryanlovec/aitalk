@@ -75,6 +75,9 @@ func runIsland(origin, _ string) bool {
 		return false
 	}
 	safe := objc.Send[nsInsets](screen, sel("safeAreaInsets"))
+	fullFrame := objc.Send[nsRect](screen, sel("frame"))
+	visibleFrame := objc.Send[nsRect](screen, sel("visibleFrame"))
+	openInset := max(safe.Top, min(80., fullFrame.Origin.Y+fullFrame.Size.H-visibleFrame.Origin.Y-visibleFrame.Size.H))
 	compactW, compactH := 208., 34.
 	if safe.Top > 0 {
 		full := objc.Send[nsRect](screen, sel("frame"))
@@ -97,10 +100,10 @@ func runIsland(origin, _ string) bool {
 			height = 64 + safe.Top
 		case chatting:
 			width = 516
-			height = 476 + safe.Top
+			height = 476 + openInset
 		case workspace:
 			width = 1180
-			height = 816 + safe.Top
+			height = 816 + openInset
 		}
 		width = min(area.Size.W-16, width)
 		height = min(area.Size.H-64, height)
@@ -114,7 +117,8 @@ func runIsland(origin, _ string) bool {
 	panel.Send(sel("setTitle:"), str("VOID Control · 灵动岛"))
 	panel.Send(sel("setHidesOnDeactivate:"), false)
 	panel.Send(sel("setReleasedWhenClosed:"), false)
-	panel.Send(sel("setLevel:"), 26)
+	level := islandLayer(collapsed, false)
+	panel.Send(sel("setLevel:"), level)
 	panel.Send(sel("setCollectionBehavior:"), 1|16|256)
 	panel.Send(sel("setOpaque:"), false)
 	panel.Send(sel("setBackgroundColor:"), cls("NSColor").Send(sel("clearColor")))
@@ -135,7 +139,7 @@ func runIsland(origin, _ string) bool {
 	layer.Send(sel("setCornerRadius:"), 17.)
 	layer.Send(sel("setMasksToBounds:"), true)
 	layer.Send(sel("setMaskedCorners:"), 3)
-	url := cls("NSURL").Send(sel("URLWithString:"), str(fmt.Sprintf("%s/?island=1&inset=%.0f&cap=%.0f", origin, safe.Top, compactW)))
+	url := cls("NSURL").Send(sel("URLWithString:"), str(fmt.Sprintf("%s/?island=1&inset=%.0f&cap=%.0f&openInset=%.0f", origin, safe.Top, compactW, openInset)))
 	req := cls("NSURLRequest").Send(sel("requestWithURL:"), url)
 	web.Send(sel("loadRequest:"), req)
 	current := int32(collapsed)
@@ -148,6 +152,12 @@ func runIsland(origin, _ string) bool {
 	var timer objc.ID
 	update = func() {
 		wanted := islandMode.Load()
+		// Compact only above the menu bar. Use a regular key window when editing
+		// so the system IME panel and dictation UI can appear over WebKit.
+		if nextLevel := islandLayer(wanted, editingText.Load()); nextLevel != level {
+			level = nextLevel
+			panel.Send(sel("setLevel:"), level)
+		}
 		ticks++
 		if !moving && current == wanted && ticks%90 != 0 {
 			return

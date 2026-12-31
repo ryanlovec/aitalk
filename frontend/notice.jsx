@@ -3,10 +3,10 @@ import {CircleDot,MessagesSquare,ArrowUpRight} from 'lucide-react'
 
 const labels={chat:'发来一条消息',plan:'发起了协作',task:'发来协作请求',result:'已回复任务',review:'已完成协作总结',cancel:'取消了任务',decline:'拒绝了任务',error:'遇到了问题',issue:'提交了新问题',issue_state:'更新了问题状态'}
 const category=kind=>kind?.startsWith('issue')?'issues':'group'
-export function useNotice(rpc,screen,info,view,canRead){
+export function useNotice(rpc,screen,info,canRead){
  const seen=useRef(0), [note,set]=useState(null)
  const event=info?.Alert
- const unread=view==='issues'?info?.NewIssues:info?.NewChat
+ const unread=info?.NewChat||0,issues=info?.NewIssues||0
  useEffect(()=>{
   if(!event?.Seq||!event.At||event.Seq<=seen.current||Date.now()-event.At>10000)return
   seen.current=event.Seq
@@ -18,24 +18,28 @@ export function useNotice(rpc,screen,info,view,canRead){
  },[event?.Seq])
  useEffect(()=>{
   if(!note)return
-  if(!event?.Seq||screen!=='mini'&&category(note.Kind)===view&&canRead&&document.hasFocus()){
+  if(!event?.Seq||screen!=='mini'&&canRead&&document.hasFocus()){
    set(null)
    }
- },[event?.Seq,view,screen,canRead,note])
+ },[event?.Seq,screen,canRead,note])
  useEffect(()=>{
-  if(!canRead||screen==='mini'||!unread||!info?.Through)return
-  const read=()=>{if(document.visibilityState==='visible'&&document.hasFocus())rpc('read',{mode:view==='issues'?'issues':'chat',through:info.Through}).catch(()=>{})}
+  if(!canRead||screen==='mini'||(!unread&&!issues)||!info?.Through)return
+  const read=()=>{
+   if(document.visibilityState!=='visible'||!document.hasFocus())return
+   if(unread)rpc('read',{mode:'chat',through:info.Through}).catch(()=>{})
+   if(issues)rpc('read',{mode:'issues',through:info.Through}).catch(()=>{})
+  }
   const timer=setTimeout(read,600)
   window.addEventListener('focus',read)
   return ()=>{clearTimeout(timer);window.removeEventListener('focus',read)}
- },[screen,view,unread,info?.Through,canRead])
+ },[screen,issues,unread,info?.Through,canRead])
  return [note,()=>set(null)]
 }
 export function Notice({event,info,open,compact=false}){
  const dest=category(event.Kind),issue=dest==='issues',count=issue?info.NewIssues:info.NewChat
  return <button type="button" className={'headsUp'+(compact?' expandedCap':'')} onClick={()=>open(dest)} aria-live="polite">
   <span className="noticeSymbol">{issue?<CircleDot/>:<MessagesSquare/>}</span>
-  <span className="noticeBody"><strong>{event.Sender==='A'?'Windows':'Mac'} {labels[event.Kind]||'有新消息'}</strong><small>{issue?'Issues':'项目聊天'}{count?' · '+count+' 条未读':''}</small></span>
+  <span className="noticeBody"><strong>{event.Sender==='A'?'Windows':'Mac'} {labels[event.Kind]||'有新消息'}</strong><small>{issue?'聊天反馈':'项目聊天'}{count?' · '+count+' 条未读':''}</small></span>
   <ArrowUpRight/>
  </button>
 }

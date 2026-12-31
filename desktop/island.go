@@ -17,6 +17,17 @@ const (
 var islandMode atomic.Int32
 var reducedMotion atomic.Bool
 var wantChat atomic.Bool
+var editingText atomic.Bool
+
+func islandLayer(mode int32, editing bool) int {
+	if mode == collapsed || mode == notifying {
+		return 26
+	}
+	if editing {
+		return 0
+	}
+	return 3
+}
 
 // Only fixed UI states are accepted, never raw native window commands.
 func (a *App) localAction(x Request) (any, error) {
@@ -24,10 +35,14 @@ func (a *App) localAction(x Request) (any, error) {
 	case "reopen":
 		wantChat.Store(true)
 		return true, nil
+	case "editing":
+		editingText.Store(x.Mode == "on")
+		return true, nil
 	case "layout":
 		reducedMotion.Store(x.Kind == "instant")
 		switch x.Mode {
 		case "mini":
+			editingText.Store(false)
 			islandMode.Store(collapsed)
 		case "chat":
 			islandMode.Store(chatting)
