@@ -90,12 +90,12 @@ func runIsland(origin, dir string) bool {
 			displayH := int(wm("GetSystemMetrics", 1))
 			dpi := int(wm("GetDpiForWindow", hwnd))
 			px := func(n int) float64 { return float64((n*dpi + 48) / 96) }
-			bounds := islandBounds{px(208), px(34), px(19)}
+			bounds := islandBounds{px(islandCapWidth), px(34), px(19)}
 			switch next {
 			case notifying:
-				bounds = islandBounds{px(358), px(64), px(22)}
+				bounds = islandBounds{px(islandNoticeWidth), px(64), px(22)}
 			case chatting:
-				bounds = islandBounds{px(516), px(476), px(25)}
+				bounds = islandBounds{px(islandChatWidth), px(476), px(25)}
 			case workspace:
 				bounds = islandBounds{px(1180), px(816), px(23)}
 			}
@@ -178,7 +178,7 @@ func runIsland(origin, dir string) bool {
 	if wm("RegisterClassExW", uintptr(unsafe.Pointer(&klass))) == 0 {
 		return false
 	}
-	hwnd = wm("CreateWindowExW", 0x88, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(title)), 0x82000000, 0, 0, 208, 34, 0, 0, instance, 0)
+	hwnd = wm("CreateWindowExW", 0x88, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(title)), 0x82000000, 0, 0, islandCapWidth, 34, 0, 0, instance, 0)
 	runtime.KeepAlive(name)
 	runtime.KeepAlive(title)
 	if hwnd == 0 {

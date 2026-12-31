@@ -1,6 +1,17 @@
 import {useEffect,useRef} from 'react'
 import {CircleDot,CheckCircle2,LoaderCircle} from 'lucide-react'
 
+// The custom Sender footer has its own send button. Use its callback for
+// both textareas and return false to skip the Sender's second key handler.
+export function sendOnEnter(event,send){
+ if(event.key!=='Enter')return
+ const key=event.nativeEvent||event
+ if(event.defaultPrevented||key.isComposing||key.keyCode===229||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey)return false
+ event.preventDefault()
+ if(!event.repeat)send()
+ return false
+}
+
 const states={open:'待处理',doing:'处理中',done:'已解决'}
 const sourcePrefix='feedback_'
 

@@ -1,4 +1,4 @@
-import {FeedbackCard,useTextEntry} from './feedback'
+import {FeedbackCard,useTextEntry,sendOnEnter} from './feedback'
 import {Orbit} from './orbit'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowUp,ArrowUpRight,Square,RefreshCw,ShieldCheck} from 'lucide-react'
@@ -10,7 +10,7 @@ if(native){
  const style=document.documentElement.style
  style.setProperty('--inset',inset+'px')
  style.setProperty('--open-inset',Math.min(80,Math.max(inset,Number(opts.get('openInset'))||0))+'px')
- style.setProperty('--cap-width',Math.max(208,Math.min(560,Number(opts.get('cap'))||208))+'px')
+ style.setProperty('--cap-width',Math.max(192,Math.min(560,Number(opts.get('cap'))||192))+'px')
 }
 const screens=['mini','chat','panel']
 
@@ -87,9 +87,11 @@ function Jewel({busy=false}){
  </svg>
 }
 export function Capsule({info,ui}){
- return <button type="button" className="cap" aria-label="展开 VOID 灵动岛" onPointerEnter={ui.hover} onClick={()=>ui.change('chat')}>
+ const unread=(info.NewChat||0)+(info.NewIssues||0)
+ const count=unread||info.Count||0
+ return <button type="button" className={inset?'cap notched':'cap'} aria-label="展开 VOID 灵动岛" onPointerEnter={ui.hover} onClick={()=>ui.change('chat')}>
   <span><Jewel busy={info.Working}/>{!inset&&<strong>VOID</strong>}</span>
-  <span>{info.NewChat+info.NewIssues>0?<b className="unread">{info.NewChat+info.NewIssues}</b>:info.Count>0&&<b>{info.Count}</b>}{info.Working?<span className="wave">{[0,1,2,3].map(i=><b key={i} style={{animationDelay:(-i*.25)+'s'}}/>)}</span>:<i className={info.online&&info.paired?'linked':info.Connected?'ready':''}/>}</span>
+  <span>{count>0&&<b className={unread?'unread':''}>{count>99?'99+':count}</b>}{info.Working?<span className="wave">{[0,1,2,3].map(i=><b key={i} style={{animationDelay:(-i*.25)+'s'}}/>)}</span>:<i className={info.online&&info.paired?'linked':info.Connected?'ready':''}/>}</span>
  </button>
 }
 export function IslandHeader({s,isPrivate,select,openPanel,links}){
@@ -152,7 +154,7 @@ export function PrivateChat({s,light,openPanel,text,setText,rpc,act,active,hint,
   </div>}
   <div className="privateComposer">
    <textarea ref={box} value={text} maxLength={8000} onChange={e=>setText(e.target.value)} rows="2" placeholder="问问 Codex，或说说哪里不好用…" aria-label="和本机 Codex 聊天"
-    onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();ask()}}}/>
+    onKeyDown={e=>sendOnEnter(e,ask)}/>
    <div className="privateActions">
     <button role="switch" aria-checked={!!chat.AutoFeedback} onClick={()=>act(()=>rpc('autoFeedback',{mode:chat.AutoFeedback?'off':'on'}))} title="切换问题摘要自动同步，聊天原文不会进入群聊"><ShieldCheck/>{chat.AutoFeedback?paired?'只同步问题摘要':'未配对 · 仅本机':'反馈同步已关'}</button>
     <span className="grow"/>

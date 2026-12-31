@@ -6,7 +6,7 @@ import {MessagesSquare,ListChecks,Laptop,Monitor,SlidersHorizontal,Power,ArrowUp
 import {Orbit} from './orbit'
 import {Capsule,IslandHeader,PrivateChat,useIsland,native} from './island'
 import {CircleDot,MessageCircle} from 'lucide-react'
-import {timeline,FeedbackCard} from './feedback'
+import {timeline,FeedbackCard,sendOnEnter} from './feedback'
 import {useReadingPosition,ProjectPreview} from './history'
 import {Notice,useNotice} from './notice'
 import {Device,PeerDetails,peerInfo} from './device'
@@ -191,10 +191,10 @@ function Desk(){
   </section>
   <footer className={moving?'active':''}>
    {moving&&<p className="work" role="status"><Wave/>{[s.Busy,partnerWorking?peerText+' 已开始处理':'',s.Queued?'排队 '+s.Queued+' 项':'',s.Pending?.length?'待送达 '+s.Pending.length+' 条':''].filter(Boolean).join(' · ')}</p>}
-   <Sender ref={input} className="sender" value={msg} onChange={v=>type(v.slice(0,12000))} autoSize={{minRows:compact?1:2,maxRows:compact?3:7}} placeholder={routes.find(r=>r[0]===route)[3]} suffix={false} onSubmit={send}
+   <Sender ref={input} className="sender" value={msg} onChange={v=>type(v.slice(0,12000))} autoSize={{minRows:compact?1:2,maxRows:compact?3:7}} placeholder={routes.find(r=>r[0]===route)[3]} suffix={false} onKeyDown={e=>sendOnEnter(e,send)} onSubmit={send}
     footer={<div className="line">
      <Choice items={routes} chosen={route} select={key=>{to(key);input.current?.focus()}}/>
-     <div className="grow"/>{!compact&&<span className="shortcut">Shift + Enter 换行</span>}
+     <div className="grow"/>{!compact&&<span className="shortcut">Enter 发送 · Shift + Enter 换行</span>}
      <button className="send" aria-label="发送" disabled={active||!msg.trim()} onClick={send}><ArrowUp size={20}/></button>
     </div>}/>
    {!compact&&<div className="foot"><span><Cloud/>{!paired?'尚未配对':route!=='chat'&&(!live||peer==='仅聊天')?peerText+' '+peer+' · 需手动接受':peerText+' · '+partner.summary}</span>{!taskView&&project.Thread&&(project.Working?<span>正在写入 Codex…</span>:project.Auto?<span>{project.Waiting?'等待自动同步':'Codex 自动同步已开启'}</span>:project.Waiting?<button className="projectLink" disabled={active} onClick={previewProject}>同步新消息</button>:<span>已连接 Codex</span>)}</div>}

@@ -78,7 +78,7 @@ func runIsland(origin, _ string) bool {
 	fullFrame := objc.Send[nsRect](screen, sel("frame"))
 	visibleFrame := objc.Send[nsRect](screen, sel("visibleFrame"))
 	openInset := max(safe.Top, min(80., fullFrame.Origin.Y+fullFrame.Size.H-visibleFrame.Origin.Y-visibleFrame.Size.H))
-	compactW, compactH := 208., 34.
+	compactW, compactH := float64(islandCapWidth), 34.
 	if safe.Top > 0 {
 		full := objc.Send[nsRect](screen, sel("frame"))
 		left := objc.Send[nsRect](screen, sel("auxiliaryTopLeftArea"))
@@ -87,7 +87,7 @@ func runIsland(origin, _ string) bool {
 		if gap < 120 || gap > 420 {
 			gap = 236
 		}
-		compactW = gap + 140
+		compactW = gap + 124
 		compactH = safe.Top + 6
 	}
 	geometry := func(mode int32) nsRect {
@@ -96,10 +96,10 @@ func runIsland(origin, _ string) bool {
 		width, height := compactW, compactH
 		switch mode {
 		case notifying:
-			width = max(compactW, 358)
+			width = max(compactW, islandNoticeWidth)
 			height = 64 + safe.Top
 		case chatting:
-			width = 516
+			width = islandChatWidth
 			height = 476 + openInset
 		case workspace:
 			width = 1180

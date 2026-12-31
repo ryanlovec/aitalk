@@ -9,6 +9,12 @@ import (
 )
 
 const (
+	islandCapWidth    = 192
+	islandChatWidth   = 484
+	islandNoticeWidth = 344
+)
+
+const (
 	collapsed int32 = iota
 	chatting
 	workspace

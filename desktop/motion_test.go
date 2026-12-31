@@ -7,7 +7,7 @@ import (
 
 func TestIslandResizing(t *testing.T) {
 	now := time.Unix(1, 0)
-	cap, chat, panel, notice := islandBounds{208, 34, 17}, islandBounds{516, 476, 25}, islandBounds{1180, 816, 23}, islandBounds{358, 64, 22}
+	cap, chat, panel, notice := islandBounds{islandCapWidth, 34, 17}, islandBounds{islandChatWidth, 476, 25}, islandBounds{1180, 816, 23}, islandBounds{islandNoticeWidth, 64, 22}
 	m := islandMotion{}
 	m.move(cap, now, false)
 	for _, dest := range []islandBounds{chat, panel, chat, cap, notice, panel, cap} {
