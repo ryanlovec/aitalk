@@ -24,6 +24,9 @@ var client = &http.Client{Timeout: 16 * time.Second, CheckRedirect: func(*http.R
 type Credentials struct{ Service, Key string }
 type Invite struct{ Service, Ticket string }
 type Data struct {
+	NoUpdates            bool
+	Projects             map[string]projectRef
+	TaskThreads          map[string]taskRef
 	ReadChat, ReadIssues int
 	Muted                bool
 	Thread               string
@@ -34,13 +37,14 @@ type Data struct {
 	Outbox               []Event
 }
 type Event struct {
-	Seq     int    `json:"seq"`
-	UID     string `json:"uid"`
-	Sender  string `json:"sender"`
-	Kind    string `json:"kind"`
-	Body    string `json:"body"`
-	Parent  string `json:"parent"`
-	Created int64  `json:"created"`
+	LocalThread bool   `json:"LocalThread,omitempty"`
+	Seq         int    `json:"seq"`
+	UID         string `json:"uid"`
+	Sender      string `json:"sender"`
+	Kind        string `json:"kind"`
+	Body        string `json:"body"`
+	Parent      string `json:"parent"`
+	Created     int64  `json:"created"`
 }
 type Sync struct {
 	Events   []Event `json:"events"`
@@ -51,6 +55,8 @@ type Sync struct {
 	Read     int     `json:"read"`
 }
 type State struct {
+	Update  UpdateStatus
+	Project projectStatus
 	Inbox
 	Through int
 	Chat    Conversation
@@ -62,10 +68,14 @@ type State struct {
 	Pending                                                        []Event
 }
 type App struct {
-	caughtUp   bool
-	lastTone   time.Time
-	chatIssue  string
-	chatCancel context.CancelFunc
+	download      packageDownload
+	updateFailed  bool
+	projectCancel context.CancelFunc
+	projectEpoch  int
+	caughtUp      bool
+	lastTone      time.Time
+	chatIssue     string
+	chatCancel    context.CancelFunc
 	sync.Mutex
 	State
 	db         Data
@@ -147,6 +157,7 @@ func (a *App) load() error {
 			return e
 		}
 	}
+	a.Update = UpdateStatus{Current: desktopVersion, Disabled: a.db.NoUpdates}
 	a.Muted = a.db.Muted
 	a.Chat.Thread = a.db.Thread
 	a.Chat.AutoFeedback = !a.db.NoFeedback
@@ -190,6 +201,7 @@ func (a *App) unlink() error {
 	}
 	a.Lock()
 	defer a.Unlock()
+	a.resetProjects()
 	a.Paired = false
 	a.Online = false
 	a.arm("off", "")
@@ -224,6 +236,7 @@ func (a *App) join(code string) error {
 	a.Lock()
 	defer a.Unlock()
 	a.arm("off", "")
+	a.resetProjects()
 	a.db.Cred = c
 	a.Sync = Sync{}
 	a.Issues = nil
@@ -308,6 +321,7 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 // Sender and parent identify the two participants, independently of the OS.
 func (a *App) acceptSync(s Sync) {
 	if a.Paired && !s.Paired {
+		a.resetProjects()
 		a.arm("off", "")
 	}
 	a.Status = "中继在线"
@@ -344,7 +358,7 @@ func (a *App) acceptSync(s Sync) {
 		if ev.Kind == "cancel" && a.Running == ev.Parent && a.stop != nil {
 			a.stop()
 		}
-		if ev.Seq <= a.threshold || a.Mode == "off" || !a.Paired {
+		if ev.Seq <= a.threshold || a.Mode == "off" || !a.Paired || a.Update.Installing {
 			continue
 		}
 		if a.forLocalCodex(ev) {
@@ -425,5 +439,10 @@ func (a *App) snapshot() State {
 		s.Events = s.Events[len(s.Events)-220:]
 	}
 	s.Events = append([]Event(nil), s.Events...)
+	s.Project.Thread = a.db.Projects[a.Folder].Thread != ""
+	for i, ev := range s.Events {
+		ref := a.db.TaskThreads[ev.UID]
+		s.Events[i].LocalThread = ref.Folder == a.Folder && threadPattern.MatchString(ref.Thread)
+	}
 	return s
 }

@@ -1,6 +1,7 @@
-/* Both open surfaces inherit exactly the same palette from the root. */
+/* The island stays black through hover, alerts and closing. Only the desk follows its theme. */
 :root{--inset:0px;--cap-width:208px;--island-black:#07090d}
 html[data-surface] body{overflow:hidden;background-color:var(--base)}
+:root:is([data-surface=mini],[data-surface=chat],[data-surface=alert]){--base:var(--island-black);background:var(--island-black);color-scheme:dark}
 html[data-surface=mini] body,html[data-surface=alert] body{background-color:var(--island-black)}
 :root[data-surface] #root{display:grid;align-items:start;justify-items:center;height:100dvh}
 :root[data-surface] #root>:where(.quick,.desk,.cap){grid-area:1/1;min-width:0}
@@ -11,7 +12,7 @@ html[data-surface=mini] body,html[data-surface=alert] body{background-color:var(
  border:1px solid #273243;border-top:none;user-select:none;cursor:pointer;
 
 }
-.cap:hover{background:#09101a;color:var(--ink)}
+.cap:hover{background:var(--island-black);color:var(--ink)}
 .cap:enabled:active{transform:none}
 .cap span{display:flex;gap:7px;align-items:center}
 .cap span.wave{gap:2px}
@@ -32,12 +33,12 @@ svg.jewel{width:23px;height:23px;flex:none}
 @keyframes dockCap{from{opacity:0;transform:scale(.86) translateY(-5px)}to{opacity:1;transform:none}}
 .closingCap{position:fixed;inset:0 0 auto;z-index:25;pointer-events:none;display:flex;justify-content:center}
 .closingCap .cap{animation:dockCap .102s .094s var(--ease) both;background:var(--island-black)}
-html[data-surface=mini] body:has(.closingCap){background:var(--base)}
+:root[data-surface=mini][data-tone=light]:has(.islandPanel){--base:#f9fbfe}
 html[data-surface=mini] .quick,html[data-surface=mini] .islandPanel{pointer-events:none;animation:withdraw .205s cubic-bezier(.45,0,.55,1) both}
 /* Let the artwork travel through the opening while text waits for clearance. */
-html[data-surface=chat] :is(.quickHead,.privateComposer,.hello>h2,.hello>p,.hello>button,.aiLine,.meLine,.handoff),
+html[data-surface=chat] :is(.quickHead,.privateComposer,.hello>h2,.hello>p,.hello>button,.aiLine,.meLine,.handoff,.quick .history,.quick .line,.quick .work),
 html[data-surface=panel] :is(.islandPanel>aside:not(.open),.islandPanel header,.islandPanel footer){animation:arrive .19s .158s var(--ease) backwards}
-html[data-surface=mini] :is(.quickHead,.privateComposer,.hello>h2,.hello>p,.hello>button,.aiLine,.meLine,.handoff,.quickError,.notice),
+html[data-surface=mini] :is(.quickHead,.privateComposer,.hello>h2,.hello>p,.hello>button,.aiLine,.meLine,.handoff,.quickError,.notice,.quick .history,.quick .line,.quick .work),
 html[data-surface=mini] .islandPanel :is(aside,header,footer,.history,.intro,.issueList){animation:clearEdge .066s ease-out forwards}
 html[data-surface=mini] .orbit{animation:gather .2s cubic-bezier(.44,0,.35,1) both}
 @keyframes clearEdge{to{opacity:0}}
@@ -49,20 +50,19 @@ html[data-surface=chat] body,html[data-surface=panel] body{background:var(--base
 .quick{
  display:flex;flex-direction:column;overflow:hidden;
  width:min(516px,100vw);height:min(calc(476px + var(--inset)),100dvh);
- padding:var(--inset) 14px 14px;border:1px solid var(--line);border-top:none;border-radius:0 0 25px 25px;
+ padding:var(--inset) 14px 14px;--edge:3px;border:1px solid var(--line);border-top:none;border-radius:0 0 25px 25px;
  background:var(--base);color:var(--ink);transform-origin:50% 0;
  position:relative;animation:unveil .315s var(--ease) both
 }
 .quickHead,.privateActions,.handoff,.issueBar,.issueTop{display:flex;align-items:center;gap:7px}
 .quickHead{padding:11px 3px 8px 5px;gap:6px}
-.quickHead strong{margin-left:3px;font-size:16px;letter-spacing:.3px}
-.localOnly{font-size:12px;margin-left:5px;color:var(--dim)}
+
+
 .quick button{padding:7px;font-weight:500;font-size:12.5px}
 .quick .quiet{padding:7px;color:var(--muted)}
 .quick .quiet:hover,.quick .workspaceLink:hover,.chatNav:hover{color:var(--ink)}
 .quick .workspaceLink,.chatNav,.quick .issueLink{color:var(--muted);font-size:13px;gap:5px}
 .quick .workspaceLink svg{width:16px;height:16px}
-:root[data-tone=light] .quickHead .jewel{filter:brightness(.56) saturate(1.25)}
 .privateLog{flex:1;overflow-y:auto;overflow-x:hidden;min-height:0;scrollbar-width:thin;scrollbar-color:var(--stroke) transparent;display:flex;flex-direction:column;align-items:stretch;padding:7px 3px;gap:12px}
 .privateLog .hello{display:flex;flex-direction:column;align-items:center;justify-content:center;margin:auto 0;text-align:center;gap:8px}
 .hello .orbit{width:calc(100% + 8px);margin:0 -4px -14px;height:138px;flex:none;animation-duration:.44s}
@@ -88,7 +88,6 @@ html[data-surface=chat] body,html[data-surface=panel] body{background:var(--base
 .privateActions [role=switch] svg{width:15px;height:15px}
 .privateActions .send{width:32px;height:32px}
 .privateActions .send:disabled{opacity:.47}
-:root[data-tone=light] .privateActions .send{background:#1c3456;color:#f8fbff}
 .islandPanel{width:100vw;height:calc(100dvh - var(--inset));margin-top:var(--inset);border:1px solid var(--line);border-top:0;border-radius:0 0 23px 23px;transform-origin:50% 0;animation:unveil .315s var(--ease) both}
 :root[data-surface=panel] body,:root[data-surface=chat] body{padding:0}
 html[data-surface] body::before{content:"";position:fixed;inset:0 0 auto;height:var(--inset);background:var(--island-black);pointer-events:none}
@@ -99,7 +98,7 @@ html[data-surface] body::before{content:"";position:fixed;inset:0 0 auto;height:
 .manageRow button{padding-inline:0;color:var(--sky);font-size:12px}
 @media(max-height:105px){.quick,.islandPanel{visibility:hidden}}
 @media(max-height:415px){.hello .orbit{height:78px}.hello h2{font-size:17px}.quickHead{padding-block:4px}.privateComposer textarea{height:31px}}
-@media(max-width:490px){.quick{padding-inline:10px}.quickHead{gap:3px}.issueBar button{padding-inline:7px}.localOnly{display:none}}
+@media(max-width:490px){.quick{padding-inline:10px}.quickHead{gap:3px}.issueBar button{padding-inline:7px}}
 .issueList{padding:25px 0 32px;max-width:1000px;width:100%;margin:0 auto;animation:arrive .25s var(--ease)}
 .issueBar{flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);padding-bottom:20px}
 .issueBar button[aria-pressed=true]{background:var(--hover);color:var(--ink)}
@@ -127,10 +126,76 @@ html[data-surface] body::before{content:"";position:fixed;inset:0 0 auto;height:
 .light .avatar.lime,.light .avatar.sky{background:#fff}
 .light .issueTitle .open{color:#a76410}
 .nav b.unread,.cap b.unread,.quick b.unread{background:#ff795d;color:#22120c;border-radius:12px;padding:1px 7px;font-size:11px;font-weight:650}
-.headsUp{position:fixed;top:calc(9px + var(--inset));left:50%;z-index:20;display:flex;align-items:center;gap:13px;padding:9px 18px;width:min(368px,92vw);transform:translateX(-50%);box-shadow:0 8px 32px #0c1a3340;border:1px solid #253142;background:#090d14;color:#f3f7ff;border-radius:19px;animation:toastIn .3s cubic-bezier(.22,1,.36,1) both}
+.headsUp{position:fixed;top:calc(9px + var(--inset));left:50%;z-index:20;display:flex;align-items:center;gap:13px;padding:9px 18px;width:min(368px,92vw);transform:translateX(-50%);box-shadow:0 8px 32px #0c1a3340;border:1px solid #253142;background:var(--island-black);color:#f3f7ff;border-radius:19px;animation:toastIn .3s cubic-bezier(.22,1,.36,1) both}
 .headsUp.expandedCap{inset:0;margin-inline:auto;width:min(max(358px,var(--cap-width)),100vw);height:min(calc(64px + var(--inset)),100vh);transform:none;border-top:0;padding:calc(7px + var(--inset)) 18px 7px;border-radius:0 0 21px 21px;box-shadow:none;animation:islandIn .32s cubic-bezier(.22,1,.36,1) both}
-.headsUp:hover{background:#101823;color:#fafcff}.headsUp:enabled:active{transform:translateX(-50%)}.headsUp.expandedCap:enabled:active{transform:none}
+.headsUp:hover{background:var(--island-black);color:#fafcff}.headsUp:enabled:active{transform:translateX(-50%)}.headsUp.expandedCap:enabled:active{transform:none}
 .noticeBody{display:grid;text-align:left;flex:1;gap:1px}.noticeBody strong{font-size:14px;font-weight:550}.noticeBody small{font-size:12px;color:#b1bfd3}
 .noticeSymbol{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:#9cebd6;background:#15332f}
 .noticeSymbol svg{width:19px;height:19px}.headsUp>svg{color:#abbbd5}
 @media(max-width:475px){.islandPanel header button{padding-inline:5px}.islandPanel header{gap:3px}}
+
+/* The two sizes share history, sender and route selection. */
+.quickHead{border-bottom:1px solid var(--line);margin-bottom:3px;flex:none}
+.channelTabs{display:flex;align-items:center;gap:3px;margin-left:6px}
+.quick .channelTabs button{border-radius:10px;font-size:13px;padding:6px 11px;color:var(--dim);gap:6px}
+.channelTabs button[aria-pressed=true]{color:var(--ink);background:var(--plate);border-color:var(--line)}
+.quick .history{padding:4px 0 0}
+.quick .day{margin:6px 0 12px;font-size:11px}
+.quick .avatar{height:27px;width:27px;border-radius:9px}
+.quick .avatar svg{width:16px;height:16px}
+.quick .message{padding:8px 12px;font-size:14px;line-height:1.6}
+.quick .item{margin-bottom:9px}
+.quick .meta{font-size:11px;gap:7px;margin-bottom:0}
+.quick .meta strong{font-size:12px}
+.quick .receipt,.quick .receipt button{font-size:11px}
+.quick .receipt button{padding:2px 5px}
+.quick .receipt{min-height:19px;gap:5px}
+.quick .receipt .copy{opacity:0;transition:opacity .15s;padding:2px}
+.quick .item:hover .copy,.quick .item:focus-within .copy{opacity:1}
+.quick .stream{padding:0 4px}
+.quick .empty{padding:0 10px 10px}
+.quick .empty p{font-size:13px;line-height:1.65}
+.quick .empty h2{font-size:20px}
+.quick .empty .orbit{height:132px}
+.quick .empty button{margin-top:2px;padding:7px 14px}
+.quick footer{flex:none;padding:8px 0 0}
+.quick .sender textarea{font-size:14px!important}
+.quick .routes{gap:1px}
+.quick .routes button{padding:6px 9px;gap:5px;font-size:12px}
+.quick .send{padding:0}
+.quick .work{font-size:12px}
+.quick .line{gap:3px}
+.quick .headsUp{padding:9px 16px}
+.localConversation{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0}
+.desk .localConversation{width:100%;max-width:calc(990px + 2 * var(--edge));padding:12px var(--edge) 22px;margin:auto}
+.desk .privateLog{gap:20px}
+.desk .hello .orbit{height:clamp(138px,27vh,260px);width:clamp(300px,56vw,820px)}
+.desk .hello h2{font-size:26px}
+.desk .hello p{font-size:14px}
+.desk .privateComposer{padding:15px 16px}
+.desk .privateComposer textarea{font-size:15px}
+.localItem{display:flex;flex:none;align-items:flex-start;flex-direction:column}
+.localItem.own{align-items:flex-end}
+.localItem .message{max-width:88%}
+.quick .localItem .meta{margin:0 3px 4px}
+.taskLink,.projectLink{padding:2px 4px;font-size:12px;gap:5px;color:var(--sky)}
+.taskLink svg,.projectLink svg{width:14px;height:14px}
+.projectPath{overflow-wrap:anywhere;color:var(--sky)}
+.projectExcerpt{max-height:min(240px,32vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;background:var(--rail);border-radius:12px;font:inherit;font-size:13px}
+@media(max-width:435px){
+ .quick .routes button{padding:6px;font-size:11px}
+ .quick .channelTabs{margin:0;gap:0}
+ .quick .channelTabs button{font-size:12px;padding:6px}
+ .quick .quickHead>.jewel,.quick .workspaceLink svg{display:none}
+ .quick .issueLink,.quick .workspaceLink{font-size:12px;padding:5px;gap:3px}
+}
+@media(max-width:350px){.quick .issueLink{display:none}.quick .routes button{padding-inline:3px}}
+
+.versionRow{display:grid;gap:6px;padding:13px 0;border-bottom:1px solid var(--line)}
+.versionRow .line{gap:7px}
+.versionRow strong{font-size:13px;font-weight:600}
+.versionRow label{display:flex;align-items:center;gap:6px;margin:0;cursor:pointer}
+.versionRow input[type=checkbox]{width:16px;height:16px;margin:0;padding:0;accent-color:var(--sky)}
+.versionRow small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.versionRow button{font-size:12px;white-space:nowrap;padding:5px 9px}
+dialog{max-height:calc(100dvh - 36px - var(--inset));overflow:auto;scrollbar-width:thin}

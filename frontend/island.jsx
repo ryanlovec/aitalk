@@ -88,10 +88,30 @@ export function Capsule({info,ui}){
   <span>{info.NewChat+info.NewIssues>0?<b className="unread">{info.NewChat+info.NewIssues}</b>:info.Count>0&&<b>{info.Count}</b>}{info.Working?<span className="wave">{[0,1,2,3].map(i=><b key={i} style={{animationDelay:(-i*.25)+'s'}}/>)}</span>:<i className={info.online&&info.paired?'linked':info.Connected?'ready':''}/>}</span>
  </button>
 }
+export function IslandHeader({s,isPrivate,select,openPanel}){
+ const busy=isPrivate?s.Chat?.Working:!!s.Busy||s.peerBusy&&s.online
+ return <div className="quickHead">
+  <Jewel busy={busy}/>
+  <div className="channelTabs" role="group" aria-label="聊天频道">
+   <button aria-pressed={!isPrivate} onClick={()=>select('group')}>项目聊天{s.NewChat>0&&<b className="unread">{s.NewChat}</b>}</button>
+   <button aria-pressed={isPrivate} onClick={()=>select('private')}>本机私聊</button>
+  </div>
+  <div className="grow"/>
+  {s.NewIssues>0&&<button className="issueLink" onClick={()=>openPanel('issues')}><CircleDot/>Issues <b className="unread">{s.NewIssues}</b></button>}
+  <button className="workspaceLink" aria-label="打开协作面板" onClick={()=>openPanel(isPrivate?'private':'group')}>协作区<ArrowUpRight/></button>
+ </div>
+}
+
 export function PrivateChat({s,light,openPanel,text,setText,rpc,act,active,hint,problem}){
  const box=useRef(null),log=useRef(null),pin=useRef(true)
  const chat=s.Chat||{},lines=chat.Lines||[]
  const paired=s.paired
+ const restored=useRef('')
+ useEffect(()=>{
+  if(!chat.Thread||chat.Working||chat.Error||lines.length||s.CLI!=='ChatGPT 已登录'||restored.current===chat.Thread)return
+  restored.current=chat.Thread
+  rpc('reloadChat').catch(()=>{restored.current=''})
+ },[chat.Thread,chat.Working,chat.Error,s.CLI,lines.length])
  const ask=()=>{
   const body=text.trim()
   if(!body||active||chat.Working)return
@@ -104,20 +124,18 @@ export function PrivateChat({s,light,openPanel,text,setText,rpc,act,active,hint,
  }
  useEffect(()=>{if(log.current&&pin.current)log.current.scrollTop=log.current.scrollHeight},[lines.length,chat.Partial,chat.Working])
  const btn=(icon,label,action,disabled=false)=><button className="quiet" aria-label={label} title={label} disabled={disabled||active} onClick={action}>{icon}</button>
- return <section className="quick">
-  <div className="quickHead">
-   <Jewel busy={chat.Working}/><strong>Codex</strong><span className="localOnly">本机私聊</span><div className="grow"/>
-   {s.NewIssues>0&&<button className="issueLink" onClick={()=>openPanel('issues')}><CircleDot/>Issues <b className="unread">{s.NewIssues}</b></button>}
-   <button className="workspaceLink" aria-label="打开协作面板" onClick={()=>openPanel('group')}>协作区{s.NewChat>0&&<b className="unread">{s.NewChat}</b>}<ArrowUpRight/></button>
-  </div>
+ return <section className="localConversation">
   <div className="privateLog" ref={log} onScroll={e=>{const b=e.currentTarget;pin.current=b.scrollHeight-b.clientHeight-b.scrollTop<55}}>
    {!lines.length&&!chat.Working&&<div className="hello">
     <Orbit live={s.online&&s.paired&&s.Connected} light={light} paused={false}/><h2>{chat.Thread?'继续你的对话':'想聊点什么？'}</h2>
     <p>{chat.Thread?'可接着在本机 Codex 里的对话聊。':'直接和本机 Codex 聊天。普通对话只在本机显示。'}</p>
     {chat.Thread?<button onClick={()=>act(()=>rpc('reloadChat'))}><RefreshCw/>读取最近消息</button>:!paired?<button onClick={()=>openPanel('pair')}><ArrowUpRight/>连接另一台设备</button>:null}
    </div>}
-   {lines.map((l,i)=><div className={l.User?'meLine':'aiLine'} key={i}>{l.Text}</div>)}
-   {chat.Working&&<div className="aiLine liveAnswer">{chat.Partial||'Codex 正在处理…'}</div>}
+   {lines.map((l,i)=><div key={i} className={'localItem'+(l.User?' own':'')}>
+    <div className="meta"><strong>{l.User?'我':'本机 Codex'}</strong></div>
+    <div className={'message '+(l.User?'mine meLine':'aiLine')}>{l.Text}</div>
+   </div>)}
+   {chat.Working&&<div className="aiLine liveAnswer">{chat.Partial||(text||lines.length||!chat.Thread?'Codex 正在处理…':'正在读取本机记录…')}</div>}
    {chat.Note&&<div className="notice" role="status">{chat.Note}</div>}
   </div>
   {(problem||hint||chat.Error)&&<div role="alert" className="quickError">{problem||hint||chat.Error}</div>}
@@ -138,22 +156,23 @@ export function PrivateChat({s,light,openPanel,text,setText,rpc,act,active,hint,
 }
 
 const states={open:'待处理',doing:'处理中',done:'已解决'}
-export function Issues({s,act,rpc,active,connect}){
- const [filter,set]=useState('all'),[adding,edit]=useState(false),[title,setTitle]=useState(''),[desc,setDesc]=useState(''),[chosen,focus]=useState('')
+export function Issues({s,act,rpc,active,connect,issueDraft,editDraft}){
+ const [filter,set]=useState('all'),[chosen,focus]=useState('')
+ const {title,desc,adding}=issueDraft
  const items=[...(s.Issues||[])].sort((a,b)=>b.Updated-a.Updated)
  const filtered=items.filter(it=>filter==='all'||it.Status===filter)
  function add(e){e.preventDefault()
   act(async()=>{
    await rpc('addIssue',{body:title.trim()+'\n'+desc.trim()})
-   setTitle('');setDesc('');edit(false);set('all')
+   editDraft({title:'',desc:'',adding:false});set('all')
   })
  }
  return <div className="issueList">
   <div className="issueBar">{Object.entries({all:'全部',...states}).map(([key,label])=><button key={key} aria-pressed={filter===key} onClick={()=>set(key)}>{label}<span>{key==='all'?items.length:items.filter(i=>i.Status===key).length}</span></button>)}
-   <span className="grow"/>{s.paired&&<button className="border" onClick={()=>edit(!adding)}>{adding?<X/>:<Plus/>}{adding?'取消':'记录问题'}</button>}</div>
+   <span className="grow"/>{s.paired&&<button className="border" onClick={()=>editDraft({adding:!adding,title:'',desc:''})}>{adding?<X/>:<Plus/>}{adding?'取消':'记录问题'}</button>}</div>
   {adding&&<form onSubmit={add} className="issueForm">
-   <input placeholder="问题标题" aria-label="问题标题" value={title} maxLength={72} onChange={e=>setTitle(e.target.value)} required/>
-   <textarea placeholder="写下实际现象、复现操作和预期结果。请勿填写个人资料或密钥。" aria-label="问题说明" rows={3} maxLength={1150} value={desc} onChange={e=>setDesc(e.target.value)} required/>
+   <input placeholder="问题标题" aria-label="问题标题" value={title} maxLength={72} onChange={e=>editDraft({...issueDraft,title:e.target.value})} required/>
+   <textarea placeholder="写下实际现象、复现操作和预期结果。请勿填写个人资料或密钥。" aria-label="问题说明" rows={3} maxLength={1150} value={desc} onChange={e=>editDraft({...issueDraft,desc:e.target.value})} required/>
    <button className="accent" disabled={active||!desc.trim()||!title.trim()}>共享给对方</button>
   </form>}
   {!filtered.length&&!adding&&<div className="noIssues"><CheckCheck size={32}/><h2>{filter==='all'?'暂无反馈':'没有'+states[filter]+'的问题'}</h2><p>在灵动岛里告诉 Codex 遇到的问题，摘要会出现在这里。<br/>两端都能更新状态，普通私聊不会出现在列表里。</p>{!s.paired&&<button className="accent" onClick={connect}>连接另一台设备<ChevronRight/></button>}</div>}

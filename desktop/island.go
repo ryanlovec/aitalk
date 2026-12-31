@@ -58,7 +58,7 @@ func (a *App) localAction(x Request) (any, error) {
 				n++
 			}
 		}
-		return map[string]any{"Expand": wantChat.Swap(false), "Connected": a.Connected, "paired": a.Paired, "online": a.Online, "Working": a.Chat.Working || a.Busy != "" || a.PeerBusy && a.Online, "Count": n, "Alert": a.Alert, "NewChat": a.NewChat, "NewIssues": a.NewIssues, "Role": a.Role}, nil
+		return map[string]any{"Expand": wantChat.Swap(false), "Connected": a.Connected, "paired": a.Paired, "online": a.Online, "Working": a.Chat.Working || a.Project.Working || a.Busy != "" || a.PeerBusy && a.Online, "Count": n, "Alert": a.Alert, "NewChat": a.NewChat, "NewIssues": a.NewIssues, "Role": a.Role, "Update": a.Update, "CanUpdate": a.idleForUpdate()}, nil
 	case "ask":
 		return true, a.beginConversation(x.Body, false)
 	case "reloadChat":

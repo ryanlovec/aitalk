@@ -111,7 +111,7 @@ func (a *App) converse(ctx context.Context, cancel context.CancelFunc, dir, ref,
 		a.Unlock()
 	}
 	update := func(s string) { a.Lock(); a.Chat.Partial = s; a.Unlock() }
-	answer, err := sessionTurn(ctx, dir, ref, text, reload, saveID, history, update)
+	answer, err := sessionTurn(ctx, dir, ref, text, reload, saveID, history, update, privateSession)
 	a.Lock()
 	defer a.Unlock()
 	a.chatCancel = nil
@@ -235,7 +235,7 @@ func (c *appServer) call(method string, params any, destination any) error {
 	}
 }
 func (c *appServer) init() error {
-	meta := map[string]any{"clientInfo": map[string]string{"name": "void_control", "title": "VOID Control", "version": "0.5.0"}, "capabilities": map[string]bool{"experimentalApi": true}}
+	meta := map[string]any{"clientInfo": map[string]string{"name": "void_control", "title": "VOID Control", "version": desktopVersion}, "capabilities": map[string]bool{"experimentalApi": true}}
 	if err := c.call("initialize", meta, nil); err != nil {
 		return err
 	}
@@ -305,7 +305,11 @@ func (c *appServer) complete(id string, update func(string)) (string, error) {
 	}
 }
 
-func sessionTurn(ctx context.Context, dir, ref, text string, reload bool, saveID func(string) error, history func([]LocalLine), update func(string)) (string, error) {
+type sessionPurpose struct{ name, instructions string }
+
+var privateSession = sessionPurpose{"VOID Control · 私聊", islandInstructions}
+
+func sessionTurn(ctx context.Context, dir, ref, text string, reload bool, saveID func(string) error, history func([]LocalLine), update func(string), purpose sessionPurpose) (string, error) {
 	cmd := exec.CommandContext(ctx, cliPath, "app-server", "--listen", "stdio://", "--forced-login-method", "chatgpt")
 	cmd.Dir = dir
 	cmd.Env = codexEnv()
@@ -334,9 +338,9 @@ func sessionTurn(ctx context.Context, dir, ref, text string, reload bool, saveID
 	}()
 	s := appServer{in: json.NewEncoder(in), out: bufio.NewScanner(out)}
 	s.out.Buffer(make([]byte, 65536), 32<<20)
-	return s.talk(dir, ref, text, reload, saveID, history, update)
+	return s.talk(dir, ref, text, reload, saveID, history, update, purpose)
 }
-func (s *appServer) talk(dir, ref, text string, reload bool, saveID func(string) error, history func([]LocalLine), update func(string)) (string, error) {
+func (s *appServer) talk(dir, ref, text string, reload bool, saveID func(string) error, history func([]LocalLine), update func(string), purpose sessionPurpose) (string, error) {
 	if err := s.init(); err != nil {
 		return "", err
 	}
@@ -347,7 +351,7 @@ func (s *appServer) talk(dir, ref, text string, reload bool, saveID func(string)
 		}
 		return "", e
 	}
-	opts := map[string]any{"cwd": dir, "sandbox": "read-only", "approvalPolicy": "never", "developerInstructions": islandInstructions}
+	opts := map[string]any{"cwd": dir, "sandbox": "read-only", "approvalPolicy": "never", "developerInstructions": purpose.instructions}
 	op := "thread/start"
 	if ref == "" {
 		opts["threadSource"] = "user"
@@ -365,13 +369,13 @@ func (s *appServer) talk(dir, ref, text string, reload bool, saveID func(string)
 	if err := saveID(id); err != nil {
 		return "", err
 	}
-	if ref != "" {
+	if ref != "" && history != nil {
 		if lines, e := s.history(id); e == nil {
 			history(lines)
 		}
 	}
 	if ref == "" {
-		_ = s.call("thread/name/set", map[string]any{"threadId": id, "name": "VOID Control · 私聊"}, nil)
+		_ = s.call("thread/name/set", map[string]any{"threadId": id, "name": purpose.name}, nil)
 	}
 	input := []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}}
 	if err := s.call("turn/start", map[string]any{"threadId": id, "input": input}, nil); err != nil {

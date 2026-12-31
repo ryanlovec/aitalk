@@ -180,7 +180,7 @@ func runIsland(origin, dir string) bool {
 		wm("DestroyWindow", hwnd)
 		return false
 	}
-	browser.SetBackgroundColour(8, 10, 14, 255)
+	browser.SetBackgroundColour(7, 9, 13, 255)
 	browser.Resize()
 	browser.Navigate(origin + "/?island=1")
 	ready = true

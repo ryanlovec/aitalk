@@ -18,12 +18,12 @@ export function useNotice(rpc,screen,info,view,canRead){
  },[event?.Seq])
  useEffect(()=>{
   if(!note)return
-  if(!event?.Seq||screen!=='mini'&&screen==='panel'&&category(note.Kind)===view&&canRead&&document.hasFocus()){
+  if(!event?.Seq||screen!=='mini'&&category(note.Kind)===view&&canRead&&document.hasFocus()){
    set(null)
    }
  },[event?.Seq,view,screen,canRead,note])
  useEffect(()=>{
-  if(!canRead||screen!=='panel'||!unread||!info?.Through)return
+  if(!canRead||screen==='mini'||!unread||!info?.Through)return
   const read=()=>{if(document.visibilityState==='visible'&&document.hasFocus())rpc('read',{mode:view==='issues'?'issues':'chat',through:info.Through}).catch(()=>{})}
   const timer=setTimeout(read,600)
   window.addEventListener('focus',read)
@@ -35,7 +35,7 @@ export function Notice({event,info,open,compact=false}){
  const dest=category(event.Kind),issue=dest==='issues',count=issue?info.NewIssues:info.NewChat
  return <button type="button" className={'headsUp'+(compact?' expandedCap':'')} onClick={()=>open(dest)} aria-live="polite">
   <span className="noticeSymbol">{issue?<CircleDot/>:<MessagesSquare/>}</span>
-  <span className="noticeBody"><strong>{event.Sender==='A'?'Windows':'Mac'} {labels[event.Kind]||'有新消息'}</strong><small>{issue?'Issues':'协作群聊'}{count?' · '+count+' 条未读':''}</small></span>
+  <span className="noticeBody"><strong>{event.Sender==='A'?'Windows':'Mac'} {labels[event.Kind]||'有新消息'}</strong><small>{issue?'Issues':'项目聊天'}{count?' · '+count+' 条未读':''}</small></span>
   <ArrowUpRight/>
  </button>
 }

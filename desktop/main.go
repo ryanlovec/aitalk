@@ -24,7 +24,21 @@ type Request struct {
 }
 
 func (a *App) action(x Request) (any, error) {
+	a.Lock()
+	installing := a.Update.Installing
+	a.Unlock()
+	if installing && x.Op != "state" && x.Op != "peek" && x.Op != "layout" && x.Op != "updateStatus" {
+		return nil, errors.New("正在安装新版，请稍候")
+	}
 	switch x.Op {
+	case "checkUpdate", "autoUpdate", "installUpdate":
+		return a.updateAction(x)
+	case "updateStatus":
+		a.Lock()
+		defer a.Unlock()
+		return a.Update, nil
+	case "projectPreview", "projectContinue", "openProject", "openTask":
+		return a.projectAction(x)
 	case "state":
 		return a.snapshot(), nil
 	case "invite":
@@ -95,6 +109,9 @@ func (a *App) action(x Request) (any, error) {
 	}
 	if x.Op == "quit" {
 		a.Lock()
+		if a.projectCancel != nil {
+			a.projectCancel()
+		}
 		if a.chatCancel != nil {
 			a.chatCancel()
 		}
@@ -129,6 +146,12 @@ func serve() error {
 	if err = app.load(); err != nil {
 		return err
 	}
+	if len(os.Args) == 4 && os.Args[1] == "--handoff" {
+		if err = awaitHandoff(os.Args[2], os.Args[3]); err != nil {
+			return err
+		}
+	}
+	updateNow := len(os.Args) == 2 && os.Args[1] == "--update"
 	if len(os.Args) == 2 && os.Args[1] == "--provision" && role == "A" {
 		var c Credentials
 		if json.NewDecoder(os.Stdin).Decode(&c) != nil || len(c.Service) < 10 || len(c.Key) < 25 {
@@ -148,6 +171,9 @@ func serve() error {
 		r, err := test.Get(origin + "/")
 		if err == nil && r.Header.Get("X-Void-Panel") == role {
 			r.Body.Close()
+			if updateNow {
+				return requestUpdate(origin)
+			}
 			expandExisting(origin)
 			return nil
 		}
@@ -157,6 +183,10 @@ func serve() error {
 	go app.checkCLI()
 	go app.worker()
 	go app.syncLoop()
+	if updateNow {
+		app.checkUpdate(true)
+	}
+	go app.updateLoop()
 	var mux http.ServeMux
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != addr {

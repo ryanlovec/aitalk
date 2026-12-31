@@ -49,11 +49,11 @@ h2{font-weight:580;font-size:20px;letter-spacing:.2px;line-height:1.4}
 .receipt{font-size:12px;color:var(--dim);flex-wrap:wrap}.receipt span{gap:5px}.receipt .copy{padding:4px}.receipt svg{width:14px;height:14px}.receipt .border{padding:5px 9px}
 footer{padding:10px var(--edge) 13px;max-width:calc(1000px + 2 * var(--edge))}
 .work{font-size:13px;color:var(--mint);margin:0 0 9px 4px}
-.desk .sender{background:var(--plate);border-radius:19px;box-shadow:0 0 0 1px var(--stroke),0 10px 26px #090b1014;padding:4px 3px 0}
-.desk .sender:focus-within{box-shadow:0 0 0 1px color-mix(in srgb,var(--sky) 60%,var(--stroke))}
-.desk .sender:after{display:none}
-.desk .sender textarea{font-size:15px!important;color:var(--ink)!important;line-height:1.7!important}
-.desk .sender textarea::placeholder{color:var(--dim)!important}
+:is(.desk,.quick) .sender{background:var(--plate);border-radius:19px;box-shadow:0 0 0 1px var(--stroke),0 10px 26px #090b1014;padding:4px 3px 0}
+:is(.desk,.quick) .sender:focus-within{box-shadow:0 0 0 1px color-mix(in srgb,var(--sky) 60%,var(--stroke))}
+:is(.desk,.quick) .sender:after{display:none}
+:is(.desk,.quick) .sender textarea{font-size:15px!important;color:var(--ink)!important;line-height:1.7!important}
+:is(.desk,.quick) .sender textarea::placeholder{color:var(--dim)!important}
 .routes{gap:2px;margin-left:-5px;position:relative;isolation:isolate}.routes .glider{pointer-events:none;width:100px;position:absolute;left:0;top:0;bottom:0;background:var(--hover);transform-origin:0 50%;border-radius:10px/9px;transition:transform .29s var(--ease);z-index:-1}.routes button{padding:6px 10px;gap:6px;color:var(--muted);font-weight:450;font-size:13px;border-radius:8px}
 .routes button[aria-pressed=true]{color:var(--ink);border-color:var(--stroke);background:transparent}.routes button svg{width:15px;height:15px}
 .macnote{color:var(--muted);font-size:13px}
@@ -70,7 +70,7 @@ dialog label{display:block;margin-top:17px}dialog .login{margin-top:12px;color:v
 .toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:var(--plate);color:var(--ink);border:1px solid var(--stroke);padding:9px 15px;border-radius:10px;box-shadow:0 10px 32px #0a0c1128;z-index:6;max-width:90vw}
 @media(max-width:970px){.shortcut{display:none}.desk{--edge:22px;grid-template-columns:205px 1fr}.brand{font-size:16px}.profile{padding-inline:0}aside{padding-inline:11px}.routes button{padding:5px 8px}}
 @media(max-width:760px){.desk{grid-template-columns:1fr;--edge:14px}.hamburger{display:inline-flex}.scrim{position:fixed;display:block;inset:0;background:#03060a80;z-index:8;border-radius:0}aside{display:none;position:fixed;left:0;top:0;bottom:0;z-index:9;width:242px;padding:0 15px 16px}aside.open{display:flex}header{padding:11px 12px;min-height:62px;gap:6px}header .border{padding:7px 9px}.status{margin-left:3px;padding-left:7px}.empty h2{font-size:22px}}
-@media(max-width:530px){.status,.routes svg{display:none}.routes button{padding:6px 6px;font-size:12px}header{flex-wrap:wrap}h1{font-size:15px}.empty p{font-size:13px;max-width:265px}.line{gap:4px}.foot{font-size:11px}.message{font-size:14px}.send{width:31px;height:31px}.desk .sender{padding:0}.brand{min-height:65px}}
+@media(max-width:530px){.status,.routes svg{display:none}.routes button{padding:6px 6px;font-size:12px}header{flex-wrap:wrap}h1{font-size:15px}.empty p{font-size:13px;max-width:265px}.line{gap:4px}.foot{font-size:11px}.message{font-size:14px}.send{width:31px;height:31px}:is(.desk,.quick) .sender{padding:0}.brand{min-height:65px}}
 @media(max-height:610px){.orbit{height:clamp(84px,24vh,146px)}.intro{gap:5px;margin-top:-10px}.caption{margin-top:11px}.brand{min-height:54px}.empty{gap:4px}.empty button{margin-top:6px}.node{padding-block:6px}header{min-height:58px;padding-block:9px}}
 
 /* Short actions move once. A continuous signal is reserved for a real pending operation. */
@@ -79,8 +79,8 @@ button.accent svg,.send svg{transition:transform .3s var(--ease)}
 button.accent:hover svg{transform:rotate(-10deg)}
 .send:enabled:hover svg{transform:translateY(-2px)}
 .brand svg{animation:arrive .46s var(--ease) both}
-.desk .sender{border:1px solid transparent;transition:box-shadow .22s var(--ease)}
-.desk .sender:focus-within{box-shadow:0 0 0 1px color-mix(in srgb,var(--sky) 52%,var(--stroke)),0 4px 26px #39639911}
+:is(.desk,.quick) .sender{border:1px solid transparent;transition:box-shadow .22s var(--ease)}
+:is(.desk,.quick) .sender:focus-within{box-shadow:0 0 0 1px color-mix(in srgb,var(--sky) 52%,var(--stroke)),0 4px 26px #39639911}
 footer.active .sender{box-shadow:0 0 0 1px color-mix(in srgb,var(--mint) 58%,var(--stroke))}
 
 header h1,.work{animation:arrive .26s var(--ease) both}
@@ -103,7 +103,7 @@ aside.open{animation:reveal .31s var(--ease) both}
 @keyframes meter{0%,100%{transform:scaleY(.23)}50%{transform:scaleY(1)}}
 @keyframes messageIn{from{opacity:0;transform:translate(var(--drift),8px)}}
 @media(max-width:760px){.orbit{height:clamp(142px,min(29vh,51vw),250px)}}
-@media(max-width:390px){.routes{margin-left:-6px;gap:1px}.routes button{padding:7px 4px;font-size:11px}.desk .sender .ant-sender-footer{padding-inline:9px}.send{width:28px;height:28px}}
+@media(max-width:390px){.routes{margin-left:-6px;gap:1px}.routes button{padding:7px 4px;font-size:11px}:is(.desk,.quick) .sender .ant-sender-footer{padding-inline:9px}.send{width:28px;height:28px}}
 @media(max-width:350px){.routes button{padding:7px 3px;letter-spacing:-.35px}}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}

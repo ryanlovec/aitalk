@@ -30,7 +30,7 @@ func TestIslandProtocol(t *testing.T) {
 		srv := appServer{in: json.NewEncoder(&log), out: bufio.NewScanner(strings.NewReader(input))}
 		var saved, partial string
 		var history []LocalLine
-		reply, err := srv.talk(t.TempDir(), ref, "本轮消息", false, func(v string) error { saved = v; return nil }, func(l []LocalLine) { history = l }, func(p string) { partial = p })
+		reply, err := srv.talk(t.TempDir(), ref, "本轮消息", false, func(v string) error { saved = v; return nil }, func(l []LocalLine) { history = l }, func(p string) { partial = p }, privateSession)
 		if err != nil || reply != "已经完成" || partial != "我来看看" || saved != id {
 			t.Fatal(err, reply, partial)
 		}
