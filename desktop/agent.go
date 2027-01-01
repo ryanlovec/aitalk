@@ -99,6 +99,9 @@ func (a *App) arm(mode, dir string) error {
 		if err != nil || filepath.Dir(real) == real || strings.EqualFold(real, home) || strings.EqualFold(real, filepath.Dir(a.file)) {
 			return errors.New("请指定具体项目子目录")
 		}
+		if a.differentSpaceDir(a.currentSpace(), real) || (a.currentSpace() == liveSpace && isSource(defaultSpace, real)) || (a.currentSpace() == defaultSpace && isSource(liveSpace, real)) {
+			return errors.New("目录属于另一个项目，请选择当前项目的独立目录")
+		}
 		if real == a.Folder && mode == a.Mode && mode != "off" {
 			return nil
 		}
@@ -114,6 +117,7 @@ func (a *App) arm(mode, dir string) error {
 		}
 		a.Folder = real
 		a.db.Folder = real
+		a.db.Spaces[a.currentSpace()].Folder = real
 	}
 	if a.stop != nil {
 		a.stop()
@@ -152,7 +156,13 @@ func (a *App) worker() {
 			a.Unlock()
 			continue
 		}
-		dir, mode := a.Folder, a.Mode
+		space := eventSpace(e)
+		dir, mode := a.spaceDir(space), a.Mode
+		if dir == "" {
+			a.Fault = "当前任务的项目目录未设置，未启动 Codex"
+			a.Unlock()
+			continue
+		}
 		// Persist the claim and the starting event together before invoking Codex.
 		a.db.Claimed[e.UID] = true
 		var saveErr error
@@ -174,7 +184,7 @@ func (a *App) worker() {
 		recent := ""
 		if e.Kind == "result" {
 			for _, task := range a.Events {
-				if task.UID == e.Parent && task.Kind == "task" {
+				if eventSpace(task) == space && task.UID == e.Parent && task.Kind == "task" {
 					recent = "本轮请求及建议\n" + task.Body + "\n"
 					break
 				}
@@ -182,7 +192,7 @@ func (a *App) worker() {
 		}
 		for i, n := len(a.Events)-1, 0; i >= 0 && n < 8; i-- {
 			m := a.Events[i]
-			if strings.HasPrefix(m.Kind, "issue") || m.Kind == "start" || m.Kind == "cancel" || m.UID == e.UID || m.UID == e.Parent {
+			if eventSpace(m) != space || isFocus(m) || strings.HasPrefix(m.Kind, "issue") || m.Kind == "start" || m.Kind == "cancel" || m.UID == e.UID || m.UID == e.Parent {
 				continue
 			}
 			body := []rune(m.Body)
@@ -192,6 +202,13 @@ func (a *App) worker() {
 			recent = fmt.Sprintf("%s/%s %s\n", m.Sender, m.Kind, string(body)) + recent
 			n++
 		}
+		brief := a.spaceContext(space)
+		if isSource(space, dir) {
+			brief += "\n涉及源码请先在当前目录核对 README.md、项目约定和相关代码，按需查看 STATUS.md。"
+		} else {
+			brief += "\n本机尚未识别到这个仓库的源码。可以根据项目描述回答问题。涉及修改源码时，先核对当前目录，缺少源码请提醒在项目管理中绑定，不要创建替代工程。"
+		}
+		recent = brief + "\n" + recent
 		a.Unlock()
 		answer, err := a.runCodex(ctx, dir, mode, e, recent)
 		a.Lock()

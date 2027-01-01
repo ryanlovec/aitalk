@@ -57,9 +57,12 @@ func validIssue(body string) bool {
 	return has && strings.TrimSpace(title) != "" && strings.TrimSpace(desc) != "" && len([]rune(title)) <= 72 && len([]rune(body)) <= 1250 && !strings.Contains(body, issueDivider) && !privateText.MatchString(body)
 }
 
-func (a *App) beginConversation(text string, reload bool) error {
+func (a *App) beginConversation(space, text string, reload bool) error {
 	a.Lock()
 	defer a.Unlock()
+	if err := a.requireSpace(space); err != nil {
+		return err
+	}
 	text = strings.TrimSpace(text)
 	if a.Chat.Working {
 		return errors.New("请等待本轮对话完成")
@@ -90,11 +93,15 @@ func (a *App) beginConversation(text string, reload bool) error {
 	if !reload {
 		a.Chat.Lines = append(a.Chat.Lines, LocalLine{User: true, Text: text})
 	}
-	go a.converse(ctx, cancel, dir, a.db.Thread, text, reload)
+	purpose := privateSession
+	info, _ := workspaceByID(a.currentSpace())
+	purpose.name = info.Name + " · 私聊"
+	purpose.instructions += "\n" + info.description()
+	go a.converse(ctx, cancel, dir, a.db.Thread, text, reload, purpose)
 	return nil
 }
 
-func (a *App) converse(ctx context.Context, cancel context.CancelFunc, dir, ref, text string, reload bool) {
+func (a *App) converse(ctx context.Context, cancel context.CancelFunc, dir, ref, text string, reload bool, purpose sessionPurpose) {
 	defer cancel()
 	saveID := func(id string) error {
 		if !threadPattern.MatchString(id) || (ref != "" && ref != id) {
@@ -103,6 +110,7 @@ func (a *App) converse(ctx context.Context, cancel context.CancelFunc, dir, ref,
 		a.Lock()
 		defer a.Unlock()
 		a.db.Thread = id
+		a.db.Spaces[a.currentSpace()].Thread = id
 		a.Chat.Thread = id
 		return a.save()
 	}
@@ -115,7 +123,7 @@ func (a *App) converse(ctx context.Context, cancel context.CancelFunc, dir, ref,
 		a.Unlock()
 	}
 	update := func(s string) { a.Lock(); a.Chat.Partial = s; a.Unlock() }
-	answer, err := sessionTurn(ctx, dir, ref, text, reload, saveID, history, update, privateSession)
+	answer, err := sessionTurn(ctx, dir, ref, text, reload, saveID, history, update, purpose)
 	a.Lock()
 	defer a.Unlock()
 	a.chatCancel = nil

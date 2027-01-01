@@ -70,6 +70,9 @@ func (a *App) localAction(x Request) (any, error) {
 	case "read":
 		a.Lock()
 		defer a.Unlock()
+		if err := a.requireSpace(x.Workspace); err != nil {
+			return nil, err
+		}
 		return true, a.readInbox(x.Mode, x.Through)
 	case "mute":
 		a.Lock()
@@ -86,11 +89,11 @@ func (a *App) localAction(x Request) (any, error) {
 				n++
 			}
 		}
-		return map[string]any{"Expand": wantChat.Swap(false), "Connected": a.Connected, "paired": a.Paired, "online": a.Online, "Working": a.Chat.Working || a.Project.Working || a.Busy != "" || a.PeerBusy && a.Online, "Count": n, "Alert": a.Alert, "NewChat": a.NewChat, "NewIssues": a.NewIssues, "Role": a.Role, "Update": a.Update, "CanUpdate": a.idleForUpdate()}, nil
+		return map[string]any{"Workspace": a.currentSpace(), "Expand": wantChat.Swap(false), "Connected": a.Connected, "paired": a.Paired, "online": a.Online, "Working": a.Chat.Working || a.Project.Working || a.Busy != "" || a.PeerBusy && a.Online, "Count": n, "Alert": a.Alert, "NewChat": a.NewChat, "NewIssues": a.NewIssues, "Role": a.Role, "Update": a.Update, "CanUpdate": a.idleForUpdate()}, nil
 	case "ask":
-		return true, a.beginConversation(x.Body, false)
+		return true, a.beginConversation(x.Workspace, x.Body, false)
 	case "reloadChat":
-		return true, a.beginConversation("", true)
+		return true, a.beginConversation(x.Workspace, "", true)
 	case "stopChat":
 		a.Lock()
 		defer a.Unlock()
@@ -121,6 +124,9 @@ func (a *App) localAction(x Request) (any, error) {
 	case "addIssue":
 		a.Lock()
 		defer a.Unlock()
+		if err := a.requireSpace(x.Workspace); err != nil {
+			return nil, err
+		}
 		return true, a.postIssueLocked(strings.TrimSpace(x.Body))
 	case "issueState":
 		a.Lock()

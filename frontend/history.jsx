@@ -18,7 +18,7 @@ export function useReadingPosition(visible,channel,screen,last){
   const item=Array.from(list.children).find(child=>child.getBoundingClientRect().bottom>top)
   if(item)positions.current[channel]={id:item.dataset.message,offset:item.getBoundingClientRect().top-top}
  },[channel,visible])
- const toBottom=()=>{delete positions.current.group;end(true);if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight}
+ const toBottom=()=>{delete positions.current[channel];end(true);if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight}
  useLayoutEffect(()=>{
   const box=scroll.current
   if(!visible||!box)return
@@ -45,6 +45,7 @@ export function useReadingPosition(visible,channel,screen,last){
 
 export function ProjectPreview({preview,active,confirm,settings}){
  return <>
+  {preview.Context&&<p className="previewContext">{preview.Context}</p>}
   <p className="projectPath" title={preview.Folder}>{preview.Folder}</p>
   <p>{preview.Thread?'接着上次的项目会话':'在该目录新建项目会话'}，把下方 {preview.Count} 条记录交给本机 Codex 整理。本批使用一次模型额度。回复保留在本机。</p>
   <pre className="projectExcerpt">{preview.Text}</pre>

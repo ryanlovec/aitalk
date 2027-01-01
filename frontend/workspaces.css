@@ -1,0 +1,66 @@
+/* Project identity remains visible in both island and desk views. */
+.projectRail{display:grid;gap:4px;margin:1px 0 2px}
+.projectRule,.workspaceTools,.sourceLine,.spaceMeta,.focusBox label,.folderBox label,.workspaceStrip,.compactWorkspace{display:flex;align-items:center}
+.projectRule{justify-content:space-between;padding:0 6px 3px 10px;color:var(--dim);font-size:12px}
+.projectRule button,.compactManage{padding:4px 6px;gap:4px;font-size:12px}
+.projectRule svg,.compactManage svg,.projectBreadcrumb svg{width:14px;height:14px}
+.projectIcon{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,currentColor 11%,transparent);color:var(--sky)}
+.projectIcon.live{color:var(--mint)}
+.projectIcon svg{width:19px;height:19px;stroke-width:1.8}
+.projectRow,.spaceOption{display:flex;justify-content:flex-start;align-items:center;gap:10px;text-align:left;min-width:0;padding:10px;border-radius:14px}
+.projectRow[aria-pressed=true],.spaceOption[aria-pressed=true]{color:var(--ink);background:var(--plate);border-color:var(--stroke);box-shadow:0 3px 12px #091d4208}
+.projectIdentity{display:grid;gap:1px;min-width:0;flex:1}
+.projectIdentity strong,.projectIdentity small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.projectIdentity strong{font-size:13.5px;font-weight:600;line-height:1.4}
+.projectIdentity small{font-size:11.5px;font-weight:400;color:var(--dim)}
+.projectRow .unread{font-size:11px;border-radius:15px;background:var(--ink);color:var(--base);padding:0 6px}
+.projectCheck{color:var(--mint);width:15px;height:15px}
+.projectBreadcrumb{font-size:12px;padding:4px 7px;gap:2px;color:var(--muted);white-space:nowrap;background:var(--rail);border-radius:8px}
+.projectSettingsLink{display:flex;justify-content:space-between;padding:10px 0;width:100%;color:var(--sky)}
+.workspaceStrip{flex:none;min-width:0;gap:7px;padding:3px 4px}
+.workspaceStrip .quickPeer{flex:1;padding:0;overflow:hidden}
+.workspaceStrip .quickPeer span{flex-shrink:1;min-width:0}
+.workspaceStrip .quickPeer small{flex:1;min-width:0;text-align:right}
+.compactWorkspace{position:relative;gap:5px;font-size:12px;font-weight:600;cursor:pointer;padding:4px 6px;border-radius:8px;white-space:nowrap}
+.compactWorkspace select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.compactWorkspace:focus-within{outline:2px solid var(--sky)}
+.compactWorkspace:hover{background:var(--hover)}
+.compactWorkspace .projectIcon{width:17px;height:17px;border-radius:5px;background:none}
+.compactWorkspace .projectIcon svg{width:16px;height:16px}
+.compactWorkspace>svg{width:13px;height:13px;color:var(--muted)}
+.quick .compactManage{margin-left:auto;flex:none;padding:4px}
+dialog.spaceDialog{width:min(565px,94vw);padding:24px 26px;overscroll-behavior:contain}
+.workspaceDetails{animation:arrive .19s var(--ease)}
+.spaceOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:18px}
+.spaceOption{border:1px solid var(--line);padding:12px 14px;min-width:0}
+.spaceOption[aria-pressed=true]{border-color:color-mix(in srgb,var(--sky) 55%,var(--stroke));background:color-mix(in srgb,var(--sky) 7%,var(--plate))}
+.projectProfile{padding:17px 1px 18px;border-bottom:1px solid var(--line)}
+.projectRepo{padding:0;gap:7px;color:var(--sky);max-width:100%;overflow-wrap:anywhere;text-align:left}
+.projectRepo:hover{background:transparent;color:var(--ink)}
+.projectRepo svg:last-child{width:15px;height:15px}
+.repoCopy{padding:4px;color:var(--dim)}
+.repoCopy svg{width:15px;height:15px}
+.empty .intro p{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.projectProfile p{margin:8px 0 9px;font-size:13.5px}
+.spaceMeta{flex-wrap:wrap;gap:5px 15px;color:var(--dim);font-size:12px}
+.spaceMeta span{display:flex;align-items:center;gap:7px}
+.spaceMeta i{width:6px;height:6px;border-radius:50%;background:var(--dim)}
+.spaceMeta i.lit{background:var(--mint)}
+.focusBox{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.focusBox label,.folderBox label{display:flex;gap:7px;font-size:14px;font-weight:600}
+.focusBox label svg,.folderBox label svg{width:16px;height:16px;color:var(--muted)}
+.focusBox textarea{font:inherit;font-size:13.5px;line-height:1.6;word-break:normal;overflow-wrap:anywhere;background:var(--plate);border-radius:12px}
+.focusBox textarea:focus,.sourceLine input:focus{outline:2px solid color-mix(in srgb,var(--sky) 45%,transparent);outline-offset:1px}
+.workspaceTools,.sourceLine{gap:8px;margin-top:10px}
+.workspaceTools small,.folderBox small{min-width:0;flex:1;font-size:12px;color:var(--dim);line-height:1.6;font-weight:400}
+.workspaceTools button,.sourceLine button{white-space:nowrap;flex:none;font-size:12.5px;padding:7px 10px}
+.sourceLine{margin-bottom:7px}
+.sourceLine input{min-width:0;flex:1;font-size:13px;margin:0}
+.folderBox label small{text-align:right;color:var(--sky)}
+.projectCompatibility{color:var(--caution);font-size:12px}
+.previewContext{white-space:pre-line;overflow-wrap:anywhere}
+@media(max-width:1080px){header .transfer{display:none}}
+@media(max-width:970px){.projectRow{gap:6px;padding:8px}.projectIdentity strong{font-size:13px}}
+@media(max-width:575px){.spaceOption{padding:9px;gap:7px}dialog.spaceDialog{padding:18px}.spaceOption .projectCheck{display:none}.projectIcon{width:26px;height:26px}.spaceOption .projectIdentity strong{font-size:12px}}
+@media(max-width:410px){.workspaceStrip .quickPeer small{display:none}.workspaceStrip{gap:3px;padding-inline:1px}.spaceOption .projectIdentity small{display:none}.spaceOption{padding:7px;gap:4px}}
+@media(max-height:710px){.projectRow{padding-block:6px}.projectRail{gap:2px}.desk .caption{margin-top:10px}.desk .brand{min-height:53px}.desk .node{padding-block:6px}}

@@ -30,6 +30,10 @@ func prep(cmd *exec.Cmd) {
 		return os.ErrProcessDone
 	}
 }
+func openRepository(url string) error {
+	return exec.Command("/usr/bin/open", url).Run()
+}
+
 func openWindow(url string) {
 	if _, err := os.Stat("/Applications/Google Chrome.app"); err == nil {
 		if exec.Command("/usr/bin/open", "-na", "Google Chrome", "--args", "--app="+url, "--window-size=1150,780").Run() == nil {

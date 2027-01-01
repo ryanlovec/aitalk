@@ -35,7 +35,7 @@ PROBE = """
 """
 
 
-def make_page(browser, inset, reduced=False, drop_idle=False):
+def make_page(browser, inset, reduced=False, drop_idle=False, action=None):
     small = {"width": 360 if inset else 192, "height": inset+6 if inset else 34}
     page = browser.new_page(viewport=small, reduced_motion="reduce" if reduced else "no-preference")
     page.set_default_timeout(6500)
@@ -49,6 +49,8 @@ def make_page(browser, inset, reduced=False, drop_idle=False):
     def route(r):
         if r.request.url == ORIGIN + "/local":
             req = r.request.post_data_json
+            if action:
+                action(req)
             if req["op"] == "layout":
                 layouts.append((req["mode"], req.get("idle")))
                 if drop_idle and layouts.count(("mini", True)) == 1 and req.get("idle"):
@@ -138,6 +140,80 @@ def test_hover_return(browser):
     assert all(f["tone"] == "dark" and f["fill"] == "rgb(0, 0, 0)" for f in frames), frames
 
 
+def test_workspaces(browser):
+    calls = []
+    spaces = [
+        {"ID": "void", "Name": "VOID Control", "Short": "灵动岛",
+         "Repository": "ryanlovec/aitalk", "Summary": "两台电脑的项目聊天与协作。",
+         "Folder": "/local/aitalk", "Source": True, "Thread": True, "Auto": True, "Unread": 0},
+        {"ID": "live", "Name": "老板看台", "Short": "直播",
+         "Repository": "ryanlovec/boss-Dashboard", "Summary": "录制直播、转写与复盘。",
+         "Folder": "/local/test", "Suggested": "/local/boss-Dashboard", "Source": False, "Unread": 1},
+    ]
+
+    def action(req):
+        calls.append(req)
+        if req["op"] == "selectWorkspace":
+            state.update(Workspace=req["target"])
+            state["events"] = [{"seq": 2, "kind": "chat", "body": req["target"] + " history",
+                                "uid": "message-2", "sender": "B", "created": 1798000000000}]
+        if req["op"] == "bindSource":
+            spaces[1].update(Folder=req["folder"], Source=True)
+        if req["op"] == "shareFocus":
+            spaces[1]["Focus"] = req["body"]
+
+    page, _, state, _, errors = make_page(browser, 34, action=action)
+    state.update(Workspace="void", Workspaces=spaces, Folder="/local/aitalk",
+                 peerVersion="0.9.0", peerUpdate="current", peerAutoUpdate=True)
+    page.locator("#root > .cap").click()
+    page.locator(".quick").wait_for(state="attached")
+    page.set_viewport_size({"width": 484, "height": 510})
+    page.mouse.move(107, 117)
+    page.wait_for_timeout(480)
+    box = page.locator(".sender textarea")
+    picker = page.locator(".workspaceStrip select")
+    box.fill("仅灵动岛草稿")
+    picker.select_option("live")
+    page.get_by_text("live history", exact=True).wait_for()
+    assert not box.input_value()
+    box.fill("直播草稿")
+    picker.select_option("void")
+    page.get_by_text("void history", exact=True).wait_for()
+    assert box.input_value() == "仅灵动岛草稿"
+    for width, height in [(342, 446), (390, 470), (484, 510)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(160)
+        assert page.evaluate("""() => ['.quick','.workspaceStrip','.quickHead','.sender','.routes']
+          .every(sel=>{const el=document.querySelector(sel); return el.scrollWidth <= el.clientWidth + 1})"""), width
+        assert page.locator(".send").evaluate("el=>el.getBoundingClientRect().bottom<=innerHeight")
+    page.locator(".workspaceStrip .compactManage").click()
+    page.set_viewport_size({"width": 1180, "height": 840})
+    page.mouse.move(540, 260)
+    page.locator("dialog[open] .projectRepo").wait_for()
+    assert page.locator(".projectRepo").inner_text() == "ryanlovec/aitalk"
+    page.locator(".spaceOption").filter(has_text="老板看台").click()
+    page.locator(".projectRepo").filter(has_text="boss-Dashboard").wait_for()
+    page.locator(".projectRepo").click()
+    assert any(r["op"] == "openRepository" and r["target"] == "live" for r in calls)
+    page.get_by_role("button", name="绑定目录").click()
+    page.locator(".folderBox").get_by_text("已绑定").wait_for()
+    page.locator("#workspaceFocus").fill("检查抽帧时间轴")
+    page.get_by_role("button", name="共享重点").click()
+    page.wait_for_timeout(220)
+    assert [r["workspace"] for r in calls if r["op"] == "shareFocus"] == ["live"]
+    assert page.locator(".spaceDialog").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    page.keyboard.press("Escape")
+    page.locator("dialog").wait_for(state="hidden")
+    assert box.input_value() == "直播草稿"
+    assert page.locator(".projectRow").count() == 2
+    page.locator(".projectRow").filter(has_text="VOID Control").click()
+    page.get_by_text("void history", exact=True).wait_for()
+    assert box.input_value() == "仅灵动岛草稿"
+    assert not any(r["op"] in ("ask", "send", "projectContinue") for r in calls)
+    assert not errors, errors
+    page.close()
+
+
 def test_layout_retry(browser):
     page, _, _, layouts, errors = make_page(browser, 0, drop_idle=True)
     page.wait_for_timeout(900)
@@ -151,7 +227,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         for name in sys.argv[1:] or ["chromium", "webkit"]:
             browser = getattr(pw, name).launch()
-            for test, args in [(test_layout_retry, ()), (test_hover_return, ()),
+            for test, args in [(test_layout_retry, ()), (test_hover_return, ()), (test_workspaces, ()),
                                (test_colors, (0,)), (test_colors, (34,)), (test_colors, (34, True))]:
                 try:
                     test(browser, *args)

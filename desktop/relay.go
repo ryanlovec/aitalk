@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,8 @@ var client = &http.Client{Timeout: 16 * time.Second, CheckRedirect: func(*http.R
 type Credentials struct{ Service, Key string }
 type Invite struct{ Service, Ticket string }
 type Data struct {
+	Workspace            string
+	Spaces               map[string]*localWorkspace
 	PreferredMode        string
 	AutoProjects         map[string]int
 	NoUpdates            bool
@@ -62,8 +65,12 @@ type Sync struct {
 	Read           int     `json:"read"`
 }
 type State struct {
-	Update  UpdateStatus
-	Project projectStatus
+	Workspace    string
+	Workspaces   []workspaceView
+	LegacyPeer   bool
+	PendingTotal int
+	Update       UpdateStatus
+	Project      projectStatus
 	Inbox
 	Through int
 	Chat    Conversation
@@ -75,6 +82,10 @@ type State struct {
 	Pending                                                        []Event
 }
 type App struct {
+	localChats     map[string]Conversation
+	suggestions    map[string]string
+	unread         map[string]*Inbox
+	focus          map[string]string
 	modeRestored   bool
 	projectNext    time.Time
 	download       packageDownload
@@ -171,6 +182,9 @@ func (a *App) load() error {
 			return e
 		}
 	}
+	if err := a.initSpaces(); err != nil {
+		return err
+	}
 	a.Update = UpdateStatus{Current: desktopVersion, Disabled: a.db.NoUpdates}
 	a.Muted = a.db.Muted
 	a.Chat.Thread = a.db.Thread
@@ -228,7 +242,7 @@ func (a *App) unlink() error {
 		a.Problem = ""
 		a.Sync = Sync{}
 		a.Issues = nil
-		a.Inbox = Inbox{Muted: a.db.Muted}
+		a.resetInbox()
 		a.caughtUp = false
 	}
 	a.signal()
@@ -256,7 +270,7 @@ func (a *App) join(code string) error {
 	a.db.Cred = c
 	a.Sync = Sync{}
 	a.Issues = nil
-	a.Inbox = Inbox{Muted: a.db.Muted}
+	a.resetInbox()
 	a.caughtUp = false
 	a.Ready = true
 	a.Status = "正在连接"
@@ -276,7 +290,7 @@ func (a *App) emit(kind, body, parent string) error {
 	return a.enqueue(kind, body, parent)
 }
 func (a *App) enqueue(kind, body, parent string) error {
-	return a.enqueueID(randomID(), kind, body, parent)
+	return a.enqueueID(a.eventID(parent), kind, body, parent)
 }
 func (a *App) enqueueID(id, kind, body, parent string) error {
 	if !a.Ready {
@@ -313,7 +327,7 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 	}
 	for _, m := range batch {
 		var out struct{ OK bool }
-		if err := c.call(map[string]any{"op": "emit", "uid": m.UID, "kind": m.Kind, "body": m.Body, "parent": m.Parent}, &out); err != nil {
+		if err := c.call(map[string]any{"op": "emit", "uid": m.UID, "kind": m.Kind, "body": wireLabel(m) + m.Body, "parent": m.Parent}, &out); err != nil {
 			return false, err
 		}
 		if !out.OK {
@@ -333,6 +347,9 @@ func (a *App) syncOnce(beat bool) (bool, error) {
 	defer a.Unlock()
 	if a.db.Cred.Key != c.Key {
 		return false, nil
+	}
+	for i, ev := range s.Events {
+		s.Events[i].Body = strings.TrimPrefix(ev.Body, wireLabel(ev))
 	}
 	a.acceptSync(s)
 	a.restoreMode()
@@ -360,6 +377,9 @@ func (a *App) acceptSync(s Sync) {
 	first := a.last()
 	for _, ev := range s.Events {
 		if ev.Seq > a.last() {
+			if isFocus(ev) && len([]rune(ev.Body)) <= 600 && !privateText.MatchString(ev.Body) {
+				a.focus[eventSpace(ev)] = ev.Body
+			}
 			a.idleSince = time.Time{}
 			a.Events = append(a.Events, ev)
 			a.Issues = projectIssue(a.Issues, ev, false)
@@ -458,16 +478,31 @@ func (a *App) snapshot() State {
 	defer a.Unlock()
 	s := a.State
 	s.Chat.Lines = append([]LocalLine(nil), a.Chat.Lines...)
-	s.Issues = append([]Issue(nil), a.Issues...)
+	s.Workspace = a.currentSpace()
+	s.Workspaces = a.workspaceViews()
+	s.LegacyPeer = a.Paired && !supportsWorkspaces(a.PeerVersion)
+	if unread := a.unread[s.Workspace]; unread != nil {
+		s.NewChat, s.NewIssues = unread.NewChat, unread.NewIssues
+	}
+	s.Issues, s.Pending, s.Events = nil, nil, nil
+	for _, it := range a.Issues {
+		if spaceOf(it.ID) == s.Workspace {
+			s.Issues = append(s.Issues, it)
+		}
+	}
 	for _, m := range a.db.Outbox {
-		s.Issues = projectIssue(s.Issues, m, true)
+		if eventSpace(m) == s.Workspace {
+			s.Pending = append(s.Pending, m)
+			s.Issues = projectIssue(s.Issues, m, true)
+		}
 	}
-	s.Queued = len(a.queue)
-	s.Pending = append([]Event(nil), a.db.Outbox...)
-	if len(s.Events) > 220 {
-		s.Events = s.Events[len(s.Events)-220:]
+	s.Queued, s.PendingTotal = len(a.queue), len(a.db.Outbox)
+	for i := len(a.Events) - 1; i >= 0 && len(s.Events) < 220; i-- {
+		if eventSpace(a.Events[i]) == s.Workspace {
+			s.Events = append(s.Events, a.Events[i])
+		}
 	}
-	s.Events = append([]Event(nil), s.Events...)
+	slices.Reverse(s.Events)
 	s.Project.Thread = a.db.Projects[a.Folder].Thread != ""
 	s.Project.Through = a.db.Projects[a.Folder].Through
 	_, s.Project.Auto = a.db.AutoProjects[a.Folder]

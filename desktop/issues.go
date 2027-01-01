@@ -50,12 +50,15 @@ func (a *App) postIssueLocked(body string) error {
 	}
 	title, _, _ := strings.Cut(body, "\n")
 	for _, it := range a.Issues {
+		if spaceOf(it.ID) != a.currentSpace() {
+			continue
+		}
 		if (it.Title+"\n"+it.Description == body || it.Title == title && it.Author == a.Role) && it.Status != "done" {
 			return errors.New("项目聊天里已有相同的未解决反馈")
 		}
 	}
 	for _, e := range a.db.Outbox {
-		if e.Kind == "issue" && e.Body == body {
+		if eventSpace(e) == a.currentSpace() && e.Kind == "issue" && e.Body == body {
 			return errors.New("该反馈正在等待发送")
 		}
 	}
@@ -69,7 +72,7 @@ func (a *App) changeIssue(id, status string) error {
 		return errors.New("无法识别此状态")
 	}
 	for _, it := range a.Issues {
-		if it.ID == id {
+		if it.ID == id && spaceOf(id) == a.currentSpace() {
 			return a.enqueue("issue_state", status, id)
 		}
 	}
@@ -81,7 +84,7 @@ const feedbackPrefix = "feedback_"
 // Direct peer prompts and text-only posts are authored by a person.
 // A task with a parent is a generated plan, never a new report.
 func userPost(e Event) bool {
-	return (e.Kind == "chat" || e.Kind == "task") && e.Parent == ""
+	return (e.Kind == "chat" || e.Kind == "task") && e.Parent == "" && !isFocus(e)
 }
 
 var feedbackReport = regexp.MustCompile(`(?m)^\s*(?:[-*] *)?反馈\s*[#＃]([0-9]+)\s*[｜|]\s*([^\n]+)`)
@@ -135,7 +138,7 @@ func (a *App) projectFeedback(answer string, candidates []Event) {
 			uid := feedbackPrefix + e.UID
 			duplicate := false
 			for _, v := range a.Issues {
-				if v.ID == uid || v.Status != "done" && v.Description == strings.TrimSpace(e.Body) {
+				if v.ID == uid || spaceOf(v.ID) == eventSpace(e) && v.Status != "done" && v.Description == strings.TrimSpace(e.Body) {
 					duplicate = true
 					break
 				}

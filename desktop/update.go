@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const desktopVersion = "0.8.2"
+const desktopVersion = "0.9.0"
 const publisherKey = "sdlxRYe19lx64kPSb2Fdd6079wXPGOveer9MixnvmoQ="
 const updateBase = "https://raw.githubusercontent.com/ryanlovec/aitalk/main/release/"
 const maxArchive = 40 << 20

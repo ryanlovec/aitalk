@@ -10,11 +10,12 @@ import {timeline,FeedbackCard,sendOnEnter} from './feedback'
 import {useReadingPosition,ProjectPreview} from './history'
 import {Notice,useNotice} from './notice'
 import {Device,PeerDetails,peerInfo} from './device'
+import {WorkspaceRail,WorkspaceSettings,CompactWorkspace,useWorkspaceDrafts} from './workspaces'
 const types={chat:'群聊',plan:'双 AI 协作',task:'协作请求',start:'开始处理',result:'回复',error:'处理失败',review:'协作总结',advice:'回复',cancel:'请求取消',decline:'已拒绝'}
 function routesFor(peer){
  return [['task',peer+' Codex',Terminal,'发给 '+peer+' 的 Codex，直接在这里收到回复…'],['chat','仅群聊',MessagesSquare,'只发给对方，不触发协作任务…'],['plan','双 AI 协作',Twin,'一起讨论或完成任务，双方 Codex 会依次参与…']]
 }
-async function rpc(op,params={},signal){
+async function request(op,params={},signal){
  const r=await fetch('/local',{method:'POST',signal,headers:{'X-Void-Control':'1','Content-Type':'application/json'},body:JSON.stringify({op,...params})})
  if(!r.ok)throw Error('本机客户端无法访问')
  const x=await r.json();if(x.error)throw Error(x.error);return x
@@ -44,11 +45,15 @@ function Choice({items,chosen,select}){
  </div>
 }
 function Desk(){
- const [s,setS]=useState(null),[problem,setProblem]=useState(''),[tasksOpen,view]=useState(false),[msg,type]=useState(''),[route,to]=useState('task'),[active,lock]=useState(false),[side,toggle]=useState(false),[page,show]=useState(''),[code,setCode]=useState(''),[dir,folder]=useState(''),[mode,setMode]=useState('off'),[hint,note]=useState(''),[light,flip]=useState(localStorage.vcLight!=='no'),[closed,close]=useState(false)
- const [privateText,writePrivate]=useState(''),[peek,setPeek]=useState({}),[confirming,confirmAction]=useState('')
+ const [s,setS]=useState(null),[problem,setProblem]=useState(''),[tasksOpen,view]=useState(false),[active,lock]=useState(false),[side,toggle]=useState(false),[page,show]=useState(''),[code,setCode]=useState(''),[dir,folder]=useState(''),[mode,setMode]=useState('off'),[hint,note]=useState(''),[light,flip]=useState(localStorage.vcLight!=='no'),[closed,close]=useState(false)
+ const [peek,setPeek]=useState({}),[confirming,confirmAction]=useState('')
  const [channel,setChannel]=useState(localStorage.vcChannel||''),[preview,showPreview]=useState(null)
  const [jump,goIssue]=useState(null),lastFeedback=useRef(null)
- const hasDraft=!!(msg||privateText)
+ const workspace=s?.Workspace||'void'
+ const rpc=useMemo(()=>(op,params={},signal)=>request(op,{workspace:s?.Workspace,...params},signal),[s?.Workspace])
+ const {msg,type,route,to,privateText,writePrivate,drafts,hasDraft}=useWorkspaceDrafts(workspace)
+ const workspaces=(s?.Workspaces||[]).map(p=>({...p,Draft:!!(drafts[p.ID]?.msg||drafts[p.ID]?.privateText)}))
+ const current=workspaces.find(p=>p.ID===workspace)
  const ui=useIsland(page,rpc)
  const compact=ui.screen==='chat'
  const taskView=!compact&&tasksOpen
@@ -76,16 +81,16 @@ function Desk(){
   }
   load()
   return()=>{gone=true;clearTimeout(t)}
- },[ui.screen])
+ },[ui.screen,workspace])
  useEffect(()=>{if(page&&dia.current&&!dia.current.open)dia.current.showModal();if(!page&&dia.current?.open)dia.current.close()},[page])
  const events=useMemo(()=>timeline(s),[s])
  const entries=taskView?events.filter(e=>['task','start','result','error','cancel','decline','review'].includes(e.kind)):events
  const recent=entries.at(-1)
- const {scroll,track,toBottom,atEnd}=useReadingPosition(visible&&!isPrivate,taskView?'tasks':'group',ui.screen,recent?.uid)
+ const {scroll,track,toBottom,atEnd}=useReadingPosition(visible&&!isPrivate,workspace+(taskView?'/tasks':'/group'),ui.screen,recent?.uid)
  const packet=ui.screen==='mini'?peek:s
  const [notice,hideNotice]=useNotice(rpc,ui.screen,packet,visible&&!page&&!side&&!taskView&&!isPrivate&&atEnd)
  useEffect(()=>{
-  if(!jump||!visible||isPrivate||taskView||!s?.Issues?.length)return
+  if(!jump||jump.space&&jump.space!==workspace||!visible||isPrivate||taskView||!s?.Issues?.length)return
   const ev=s.events?.find(e=>e.seq===jump.seq)
   const id=jump.id||(ev?.kind==='issue_state'?ev.parent:ev?.kind==='issue'?ev.uid:null)
   if(jump.seq&&!id&&s.Through<jump.seq)return
@@ -100,13 +105,33 @@ function Desk(){
    goIssue(null)
   },120)
   return ()=>clearTimeout(timer)
- },[jump,visible,isPrivate,taskView,s?.Through,s?.Issues?.length])
+ },[jump,visible,isPrivate,taskView,s?.Through,s?.Issues?.length,workspace])
  const surface=ui.folding?'mini':ui.screen==='mini'&&notice?'alert':ui.screen
  const idle=surface==='mini'&&!ui.folding&&!hasDraft&&!page&&!active&&!notice
  useIslandLayout(ui,surface,idle,rpc,notify)
- const safeToRestart=!hasDraft&&!s?.Busy&&!s?.Queued&&!s?.Chat?.Working&&!s?.Project?.Working&&!s?.Pending?.length&&!(s?.online&&s?.peerBusy)
+ const safeToRestart=!hasDraft&&!s?.Busy&&!s?.Queued&&!s?.Chat?.Working&&!s?.Project?.Working&&!s?.Pending?.length&&!s?.PendingTotal&&!(s?.online&&s?.peerBusy)
  const foldingCap=ui.folding?<div className="closingCap" aria-hidden="true"><Capsule info={peek} ui={ui}/></div>:null
- const banner=notice&&packet?<Notice event={notice} info={packet} compact={ui.screen==='mini'} open={dest=>{hideNotice();panel('group');if(dest==='issues')goIssue({seq:notice.Seq})}}/>:null
+ function selectWorkspace(id){
+  if(active||id===workspace)return
+  act(async()=>{
+   await rpc('selectWorkspace',{target:id})
+   lastFeedback.current=null
+   goIssue(null)
+   toggle(false)
+   note('')
+  })
+ }
+ function revealNotice(dest){
+  hideNotice()
+  panel('group')
+  const id=notice.Workspace
+  if(id&&id!==packet?.Workspace)act(async()=>{
+   await rpc('selectWorkspace',{target:id,workspace:packet?.Workspace})
+   if(dest==='issues')goIssue({seq:notice.Seq,space:id})
+  })
+  else if(dest==='issues')goIssue({seq:notice.Seq,space:id})
+ }
+ const banner=notice&&packet?<Notice event={notice} info={packet} compact={ui.screen==='mini'} open={revealNotice}/>:null
  if(closed)return <div className="waiting">已退出 VOID Control，可以关闭此窗口。</div>
  if(ui.screen==='mini')return banner||<Capsule ui={ui} info={peek}/>
  if(!s)return <div className="waiting">{problem}</div>
@@ -137,6 +162,7 @@ function Desk(){
   const body=msg.trim();if(!body||active)return
   if(body.includes('VC1.'))return notify('配对码请粘贴到配对窗口')
   if(!paired){connect();return}
+  if(s.LegacyPeer&&workspace==='live'&&route!=='chat')return notify('对方需升级至 0.9.0 才能执行直播任务，请先选择仅群聊')
   if(route==='plan'&&s.Mode==='off'){open('settings');notify('请先选择本机 Codex 权限，保存后再发送');return}
   act(async()=>{await rpc('send',{body,kind:route});type(prev=>prev.trim()===body?'':prev);toBottom();changeView(false);input.current?.focus()})
  }
@@ -149,13 +175,16 @@ function Desk(){
  const partnerWorking=live&&s.peerBusy
  const moving=busy||partnerWorking
  let date=''
- const content=isPrivate?<PrivateChat {...{s,rpc,act,active,problem}} hint={compact?hint:null} light={palette} text={privateText} setText={writePrivate} openPanel={panel}/>:<>
+ const projectControls={items:workspaces,current,select:selectWorkspace,manage:()=>open('spaces'),active}
+ const incompatible=s.LegacyPeer&&workspace==='live'
+ const peerStrip=!isPrivate&&paired?<div className="quickPeer" title={partner.detail}><i className={live?'lit':''}/><span>{peerText} · {partner.summary}</span>{incompatible?<small>对方需升级</small>:partner.phase&&<small>{partner.phase}</small>}</div>:null
+ const content=isPrivate?<PrivateChat key={workspace} {...{s,rpc,act,active,problem}} hint={compact?hint:null} light={palette} text={privateText} setText={writePrivate} openPanel={panel}/>:<>
   <section className="stream" ref={scroll} onScroll={track} aria-label="项目聊天记录">
   {!entries.length?<section className="empty">
    <Orbit live={live} light={palette} paused={!!page||!!side}/>
    <div className="intro" key={taskView?'tasks':live?'live':paired?'paired':'idle'}>
-   <h2>{taskView?'暂无任务':!paired?'连接你的 '+peerText:live?'设备已连接':'等待对端上线'}</h2>
-   <p>{taskView?'双方的协作请求、处理进展和回复会显示在这里。':!paired?(a?'在 Mac 打开 VOID Control，输入配对码即可加入。':'输入 Windows 上生成的配对码即可加入。'):live?'直接发送即可调用对方 Codex，也可切换到仅群聊或双 AI 协作。':'对端上线后会补收这里的消息。'}</p>
+   <h2>{taskView?'暂无任务':!paired?'连接你的 '+peerText:live?(current?.Name||'设备已连接'):'等待对端上线'}</h2>
+   <p>{taskView?'双方的协作请求、处理进展和回复会显示在这里。':!paired?(a?'在 Mac 打开 VOID Control，输入配对码即可加入。':'输入 Windows 上生成的配对码即可加入。'):incompatible?'对方需升级到 0.9.0 才能接收直播任务。现在可以选择「仅群聊」。':live?(current?.Focus||current?.Summary||'直接发送即可调用对方 Codex，也可切换到仅群聊或双 AI 协作。'):'对端上线后会补收这里的消息。'}</p>
    {!paired&&!taskView&&<button className="accent" disabled={active} onClick={connect}><Link2/>{a?'生成配对码':'输入配对码'}</button>}
    {taskView&&<button className="border" onClick={()=>changeView(false)}>回到群聊<ChevronRight/></button>}
    {!compact&&paired&&live&&!taskView&&s.Mode==='off'&&<button className="accent" onClick={()=>open('settings')}>启用本机 Codex <ArrowUpRight/></button>}
@@ -166,6 +195,7 @@ function Desk(){
    if(e.issue)return <div className="item feedbackRow" key={e.uid} data-message={e.uid}>{sep&&<div className="day">{date}</div>}
     <FeedbackCard issue={e.issue} source={e.source} me={s.Role} paired={paired} active={active} onChange={(parent,mode)=>act(()=>rpc('issueState',{parent,mode}))}/>
    </div>
+   const focus=e.kind==='chat'&&e.uid?.startsWith('vc_'+workspace+'_focus_')
    const human=e.kind==='chat'||e.kind==='plan'||e.kind==='task'&&!e.parent
    const mine=e.sender===s.Role&&human
    const author=human?(mine?'我':e.sender==='A'?'Windows 用户':'Mac 用户'):e.sender==='A'?'Windows · Codex':'Mac · Codex'
@@ -174,7 +204,7 @@ function Desk(){
    return <div className={'item'+(recent.uid===e.uid?' newest':'')+(mine?' own':'')} key={e.uid} data-message={e.uid}>{sep&&<div className="day">{date}</div>}
     <Bubble placement={mine?'end':'start'} variant="borderless"
      avatar={<span className={'avatar '+(human?'':e.sender==='A'?'sky':'lime')}>{human?<UserRound/>:e.sender==='A'?<Monitor/>:<Terminal/>}</span>}
-     header={<div className="meta"><strong>{author}</strong>{e.kind!=='chat'&&<em>{types[e.kind]}</em>}<time>{when.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})}</time></div>}
+     header={<div className="meta"><strong>{author}</strong>{focus&&<em>项目重点</em>}{e.kind!=='chat'&&<em>{types[e.kind]}</em>}<time>{when.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})}</time></div>}
      styles={{content:{padding:0,background:'transparent',boxShadow:'none'},body:{maxWidth:'82%'}}}
      content={<div className={'message '+e.kind+(mine?' mine':'')}>{e.body}</div>}
      footer={<div className="receipt">{ack&&<span>{s.read>=e.seq&&e.seq>0?<CheckCheck/>:null}{ack}</span>}
@@ -199,7 +229,7 @@ function Desk(){
  {foldingCap}
  {compact?<section className="quick">
   <IslandHeader {...{s,isPrivate,links}} select={choose} openPanel={panel}/>
-  {!isPrivate&&paired&&<div className="quickPeer" title={partner.detail}><i className={live?'lit':''}/><span>{peerText} · {partner.summary}</span>{partner.phase&&<small>{partner.phase}</small>}</div>}
+  {current?<CompactWorkspace {...projectControls}>{peerStrip}</CompactWorkspace>:peerStrip}
   {!isPrivate&&(status||hint)&&<div className="quickError" role="alert">{hint||status}</div>}
   {content}
   {banner}
@@ -207,6 +237,7 @@ function Desk(){
  {side&&<button className="scrim" aria-label="关闭侧栏" onClick={()=>toggle(false)}/>}
  <aside className={side?'open':''}>
   <div className="brand"><Mark/>VOID <span>Control</span></div>
+  {current&&<WorkspaceRail {...projectControls}/>}
   <div className="caption">工作区</div>
   <button className="nav" aria-pressed={!taskView&&!isPrivate} onClick={()=>changeView(false)}><MessagesSquare/>项目聊天{s.NewChat>0&&<b className="unread">{s.NewChat}</b>}</button>
   <button className="nav" aria-pressed={isPrivate} onClick={()=>choose('private')}><MessageCircle/>本机私聊</button>
@@ -219,7 +250,8 @@ function Desk(){
   <div className="profile"><span className="avatar"><UserRound/></span><div><strong>本机 Codex</strong><small>{s.CLI}</small></div><button className="icon" aria-label="退出本机程序" title="退出本机程序" onClick={()=>open('quit')}><Power/></button></div>
  </aside>
  <main>
-  <header><button className="icon hamburger" onClick={()=>toggle(true)} aria-label="展开侧栏"><PanelLeft/></button><h1 key={channel+taskView}>{isPrivate?'本机私聊':taskView?'任务记录':'项目聊天'}</h1>
+  <header><button className="icon hamburger" onClick={()=>toggle(true)} aria-label="展开侧栏"><PanelLeft/></button><h1 key={workspace+channel+taskView}>{isPrivate?'本机私聊':taskView?'任务记录':'项目聊天'}</h1>
+   {current&&<button className="projectBreadcrumb" title={current.Repository} onClick={()=>open('spaces')}>{current.Short}<ChevronRight/></button>}
    <div className="status" role="status">{moving&&ok?<Wave/>:<i className={ok?'lit':''}/>}{problem?'本机离线':ok?(live?'双端在线':'中继在线'):s.Status}</div>
    <div className="grow"/>
    {!isPrivate&&entries.length>0&&<div className={'transfer'+(moving?' flowing':'')} aria-hidden="true"><Monitor/><span key={recent?.uid} className={recent?.sender==='A'?'east':'west'}><b/></span><Laptop/></div>}
@@ -233,9 +265,9 @@ function Desk(){
  </main>
  {!page&&banner}
  {hint&&!page&&<div className="toast" role="status">{hint}</div>}
- <dialog ref={dia} onClose={()=>{show('');setCode('');note('');showPreview(null)}}>
- <div className="line"><h2>{page==='project'?'在本机 Codex 中继续':page==='settings'?'本机协作设置':page==='quit'?'退出 VOID Control':'连接 '+peerText}</h2><div className="grow"/><button className="icon" onClick={()=>show('')} aria-label="关闭"><X/></button></div>
- {page==='project'&&preview?<ProjectPreview {...{preview,active}} confirm={mode=>act(async()=>{
+ <dialog className={page==='spaces'?'spaceDialog':''} ref={dia} onClose={()=>{show('');setCode('');note('');showPreview(null)}}>
+ <div className="line"><h2>{page==='spaces'?'项目管理':page==='project'?'在本机 Codex 中继续':page==='settings'?'本机协作设置':page==='quit'?'退出 VOID Control':'连接 '+peerText}</h2><div className="grow"/><button className="icon" onClick={()=>show('')} aria-label="关闭"><X/></button></div>
+ {page==='spaces'&&current?<WorkspaceSettings key={current.ID} {...projectControls} {...{paired,rpc,act,notify}} legacy={s.LegacyPeer}/>:page==='project'&&preview?<ProjectPreview {...{preview,active}} confirm={mode=>act(async()=>{
   await rpc('projectContinue',{mode,folder:preview.Folder,through:preview.Through,body:preview.Text})
   show('');showPreview(null);notify('正在整理项目聊天，完成后打开本机 Codex')
  })} settings={()=>open('settings')}/>:page==='settings'?<>
@@ -263,6 +295,7 @@ function Desk(){
     <button onClick={connect}><Link2/>{paired?'配对管理':'连接 '+peerText}</button>
     {s.Chat?.Thread&&<button onClick={()=>act(async()=>{await navigator.clipboard.writeText('codex resume '+s.Chat.Thread);notify('已复制续聊命令')})}><Copy/>复制终端续聊命令</button>}
   </div>
+  {current&&<button className="projectSettingsLink" onClick={()=>open('spaces')}>项目管理 · {current.Name}<ChevronRight/></button>}
   <label>固定项目目录<input value={dir} onChange={e=>{folder(e.target.value);confirmAction('')}}/></label>
   <p>项目续聊和协作任务按此目录归档。两台设备可使用各自的本地路径。私聊独立保存。</p>
   <label>Codex 权限<select value={mode} onChange={e=>{setMode(e.target.value);confirmAction('')}}><option value="off">仅聊天 · 暂停协作</option><option value="read">只读 · 分析与检查</option><option value="write">开发 · 项目内写入与测试</option></select></label>

@@ -124,7 +124,7 @@ func main(){
     enc.Encode(map[string]any{"id":req.ID,"result":map[string]any{"thread":map[string]any{"id":req.Params.ThreadID}}})
    case "turn/start":
     v:=req.Params.Input[0].Text
-    if !strings.Contains(v,"候选词挡住了")||!strings.Contains(v,"#4")||strings.Contains(v,"private-line")||strings.Contains(v,"previous"){os.Exit(3)}
+    if !strings.Contains(v,"ryanlovec/aitalk")||strings.Contains(v,"另一个直播项目")||!strings.Contains(v,"候选词挡住了")||!strings.Contains(v,"#4")||strings.Contains(v,"private-line")||strings.Contains(v,"previous"){os.Exit(3)}
     enc.Encode(map[string]any{"id":req.ID,"result":map[string]any{"turn":map[string]any{"id":"test-turn"}}})
     enc.Encode(map[string]any{"method":"item/completed","params":map[string]any{"item":map[string]any{"type":"agentMessage","text":"反馈 #4｜候选词挡住了"}}})
     enc.Encode(map[string]any{"method":"turn/completed","params":map[string]any{"turn":map[string]any{"status":"completed"}}})
@@ -157,7 +157,10 @@ func main(){
 		t.Fatal(err)
 	}
 	ev := Event{Kind: "chat", Body: "输入法候选词挡住了", Seq: 4, UID: strings.Repeat("y", 36), Sender: "B"}
-	a.acceptSync(Sync{Paired: true, Events: []Event{ev}})
+	a.acceptSync(Sync{Paired: true, Events: []Event{ev, {Kind: "chat", Body: "另一个直播项目", Seq: 5, UID: "vc_live_elsewhere", Sender: "B"}}})
+	if err := a.selectSpace(liveSpace); err != nil {
+		t.Fatal(err)
+	}
 	a.Lock()
 	now := time.Now()
 	a.syncProject(now)
@@ -168,6 +171,12 @@ func main(){
 	a.Unlock()
 	for i := 0; i < 200 && a.snapshot().Project.Working; i++ {
 		time.Sleep(35 * time.Millisecond)
+	}
+	if a.currentSpace() != liveSpace || len(a.snapshot().Pending) != 0 || len(a.snapshot().Issues) != 0 {
+		t.Fatal("inactive workspace sync leaked into active project")
+	}
+	if err := a.selectSpace(defaultSpace); err != nil {
+		t.Fatal(err)
 	}
 	current := a.snapshot()
 	if current.Project.Through != 4 || current.Project.Working || current.Project.Waiting || len(current.Pending) != 1 || len(current.Issues) != 1 || current.Project.Error != "" {

@@ -18,10 +18,10 @@ export function useNotice(rpc,screen,info,canRead){
  },[event?.Seq])
  useEffect(()=>{
   if(!note)return
-  if(!event?.Seq||screen!=='mini'&&canRead&&document.hasFocus()){
+  if(!event?.Seq||screen!=='mini'&&canRead&&document.hasFocus()&&(!note.Workspace||note.Workspace===info?.Workspace)){
    set(null)
    }
- },[event?.Seq,screen,canRead,note])
+ },[event?.Seq,screen,canRead,note,info?.Workspace])
  useEffect(()=>{
   if(!canRead||screen==='mini'||(!unread&&!issues)||!info?.Through)return
   const read=()=>{
@@ -32,14 +32,16 @@ export function useNotice(rpc,screen,info,canRead){
   const timer=setTimeout(read,600)
   window.addEventListener('focus',read)
   return ()=>{clearTimeout(timer);window.removeEventListener('focus',read)}
- },[screen,issues,unread,info?.Through,canRead])
+ },[screen,issues,unread,info?.Through,canRead,info?.Workspace,rpc])
  return [note,()=>set(null)]
 }
 export function Notice({event,info,open,compact=false}){
- const dest=category(event.Kind),issue=dest==='issues',count=issue?info.NewIssues:info.NewChat
+ const dest=category(event.Kind),issue=dest==='issues'
+ const project=event.Workspace==='live'?'老板看台':event.Workspace==='void'?'灵动岛':''
+ const count=event.Workspace&&info.Workspace!==event.Workspace?0:issue?info.NewIssues:info.NewChat
  return <button type="button" className={'headsUp'+(compact?' expandedCap':'')} onClick={()=>open(dest)} aria-live="polite">
   <span className="noticeSymbol">{issue?<CircleDot/>:<MessagesSquare/>}</span>
-  <span className="noticeBody"><strong>{event.Sender==='A'?'Windows':'Mac'} {labels[event.Kind]||'有新消息'}</strong><small>{issue?'聊天反馈':'项目聊天'}{count?' · '+count+' 条未读':''}</small></span>
+  <span className="noticeBody"><strong>{event.Sender==='A'?'Windows':'Mac'} {labels[event.Kind]||'有新消息'}</strong><small>{project&&project+' · '}{issue?'聊天反馈':'项目聊天'}{count?' · '+count+' 条未读':''}</small></span>
   <ArrowUpRight/>
  </button>
 }

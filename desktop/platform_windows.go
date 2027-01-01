@@ -37,6 +37,12 @@ func findCLI() string {
 	return ""
 }
 func prep(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }
+func openRepository(url string) error {
+	cmd := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url)
+	prep(cmd)
+	return cmd.Run()
+}
+
 func openWindow(url string) {
 	for _, p := range []string{os.Getenv("ProgramFiles(x86)") + "/Microsoft/Edge/Application/msedge.exe", os.Getenv("ProgramFiles") + "/Google/Chrome/Application/chrome.exe"} {
 		if _, e := os.Stat(p); e == nil {

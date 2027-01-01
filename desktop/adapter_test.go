@@ -14,9 +14,13 @@ func TestAdapterProtocol(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "fixture.go")
 	src := `package main
-import("io";"os";"strings";"fmt")
+import("io";"os";"strings";"fmt";"path/filepath")
 func main(){
  text,_:=io.ReadAll(os.Stdin)
+ if strings.Contains(string(text),"直播目录自检"){
+  dir,_:=os.Getwd()
+  if filepath.Base(dir)!="live"||!strings.Contains(string(text),"ryanlovec/boss-Dashboard")||!strings.Contains(string(text),"复盘重点")||!strings.Contains(string(text),"先前直播消息")||strings.Contains(string(text),"灵动岛资料")||strings.Contains(string(text),"private-chat")||strings.Contains(string(text),"ryanlovec/aitalk"){os.Exit(8)}
+ }
  mode:="read-only"
  if strings.Contains(string(text),"写入自检"){mode="workspace-write"}
  if !strings.Contains(string(text),"本地接口自检") || !strings.Contains(strings.Join(os.Args," "),"--sandbox "+mode) {os.Exit(1)}
@@ -49,6 +53,30 @@ func main(){
 	if err != nil || out != "格式正确" {
 		t.Fatal(err, out)
 	}
+	t.Run("other-workspace", func(t *testing.T) {
+		remote := testClient(t, "B")
+		remote.Ready, remote.CLI = true, "ChatGPT 已登录"
+		remote.acceptSync(Sync{Paired: true, Online: true, PeerVersion: "0.9.0"})
+		if err := remote.arm("write", remote.Folder); err != nil {
+			t.Fatal(err)
+		}
+		remote.Chat.Lines = []LocalLine{{User: true, Text: "private-chat"}}
+		request := Event{UID: "vc_live_task", Kind: "task", Seq: 4, Sender: "A", Body: "本地接口自检 写入自检 直播目录自检"}
+		remote.acceptSync(Sync{Paired: true, Online: true, PeerVersion: "0.9.0", Events: []Event{
+			{UID: "vc_void_recent", Seq: 1, Kind: "chat", Sender: "A", Body: "灵动岛资料"},
+			{UID: "vc_live_recent", Seq: 2, Kind: "chat", Sender: "A", Body: "先前直播消息"},
+			{UID: "vc_live_focus_test", Seq: 3, Kind: "chat", Sender: "A", Body: "复盘重点"},
+			request,
+		}})
+		close(remote.queue)
+		remote.worker()
+		if remote.currentSpace() != defaultSpace || len(remote.db.Outbox) != 2 || remote.db.Outbox[1].Kind != "result" || eventSpace(remote.db.Outbox[1]) != liveSpace {
+			t.Fatal("wrong project, directory, recent history or result")
+		}
+		if remote.db.TaskThreads[request.UID].Folder != remote.spaceDir(liveSpace) || len(remote.snapshot().Pending) != 0 {
+			t.Fatal("cross-project reply or task conversation")
+		}
+	})
 	for _, role := range []string{"A", "B"} {
 		t.Run("direct-to-"+role, func(t *testing.T) {
 			remote := testClient(t, role)

@@ -20,6 +20,7 @@ var buildRole string
 
 type Request struct {
 	Op, Body, Kind, Parent, Folder, Mode string
+	Workspace, Target                    string
 	Through                              int
 	Idle                                 bool
 }
@@ -38,6 +39,8 @@ func (a *App) action(x Request) (any, error) {
 		a.Lock()
 		defer a.Unlock()
 		return a.Update, nil
+	case "selectWorkspace", "openRepository", "bindSource", "shareFocus":
+		return a.workspaceAction(x)
 	case "projectPreview", "projectContinue", "openProject", "openTask", "autoProject":
 		return a.projectAction(x)
 	case "state":
@@ -59,6 +62,9 @@ func (a *App) action(x Request) (any, error) {
 	case "arm":
 		a.Lock()
 		defer a.Unlock()
+		if err := a.requireSpace(x.Workspace); err != nil {
+			return nil, err
+		}
 		if err := a.arm(x.Mode, x.Folder); err != nil {
 			return nil, err
 		}
@@ -72,22 +78,27 @@ func (a *App) action(x Request) (any, error) {
 		}
 		if x.Kind == "chat" || x.Kind == "task" || x.Kind == "plan" {
 			a.Lock()
-			paired, enabled := a.Paired, a.Mode != "off"
-			a.Unlock()
-			if !paired {
+			defer a.Unlock()
+			if err := a.requireSpace(x.Workspace); err != nil {
+				return nil, err
+			}
+			if !a.Paired {
 				return nil, errors.New("请先连接另一台设备")
 			}
-			if x.Kind == "plan" && !enabled {
+			if x.Kind == "plan" && a.Mode == "off" {
 				return nil, errors.New("请先在协作设置里启用本机 Codex")
 			}
-			return true, a.emit(x.Kind, x.Body, "")
+			if a.currentSpace() == liveSpace && x.Kind != "chat" && !supportsWorkspaces(a.PeerVersion) {
+				return nil, errors.New("对方需升级到 0.9.0 才能执行直播任务。可先选择仅群聊")
+			}
+			return true, a.enqueue(x.Kind, x.Body, "")
 		}
 	case "accept", "decline", "cancel":
 		a.Lock()
 		defer a.Unlock()
 		var t Event
 		for _, m := range a.Events {
-			if m.UID == x.Parent && m.Kind == "task" {
+			if m.UID == x.Parent && m.Kind == "task" && eventSpace(m) == a.currentSpace() {
 				t = m
 			}
 		}
