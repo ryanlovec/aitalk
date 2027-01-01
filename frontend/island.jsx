@@ -1,6 +1,6 @@
 import {FeedbackCard,useTextEntry,sendOnEnter} from './feedback'
 import {Orbit} from './orbit'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ArrowUp,ArrowUpRight,Square,RefreshCw,ShieldCheck} from 'lucide-react'
 
 const opts=new URLSearchParams(location.search)
@@ -21,6 +21,10 @@ export function useIsland(dialog,rpc){
  const [folding,fold]=useState(false)
  useEffect(()=>()=>clearTimeout(finish.current),[])
  const hide=useRef(),hover=useRef(),recentKey=useRef(0),quietUntil=useRef(0)
+ function pauseHover(){
+  clearTimeout(hover.current)
+  quietUntil.current=Date.now()+450
+ }
  function change(next){
   if(!native||!screens.includes(next))return
   clearTimeout(hide.current)
@@ -29,7 +33,7 @@ export function useIsland(dialog,rpc){
   clearTimeout(finish.current)
   current.current=next
   if(next==='mini'){
-   quietUntil.current=Date.now()+450
+   pauseHover()
    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
     fold(true)
     finish.current=setTimeout(()=>{fold(false);set('mini')},202)
@@ -77,7 +81,40 @@ export function useIsland(dialog,rpc){
    window.removeEventListener('void-collapse',collapse)
   }
  },[screen,dialog])
- return {screen,folding,change,hover:()=>{if(Date.now()<quietUntil.current)return;clearTimeout(hover.current);hover.current=setTimeout(()=>change('chat'),120)}}
+ return {screen,folding,change,pauseHover,hover:()=>{if(Date.now()<quietUntil.current)return;clearTimeout(hover.current);hover.current=setTimeout(()=>change('chat'),120)}}
+}
+
+// Serialize native changes so a late mini/idle response cannot override an
+// open editor. Retry only the most recent layout after a transient failure.
+export function useIslandLayout(ui,surface,idle,rpc,notify){
+ const pending=useRef(Promise.resolve())
+ useLayoutEffect(()=>{
+  if(!native)return
+  document.documentElement.dataset.surface=surface
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const alert=surface==='alert'
+  if(alert)ui.pauseHover()
+  let stopped=false,timer,attempts=0
+  function send(){
+   pending.current=pending.current.then(async()=>{
+    if(stopped)return
+    try{
+     await rpc('layout',{mode:surface,idle,kind:reduced?'instant':'motion'},AbortSignal.timeout?.(3000))
+    }catch(e){
+     if(stopped)return
+     if(++attempts===3)notify('窗口状态同步失败，正在重试')
+     timer=setTimeout(send,Math.min(5000,250*2**(attempts-1)))
+    }
+   })
+  }
+  send()
+  return ()=>{
+   stopped=true
+   clearTimeout(timer)
+   // Swapping the banner for a button can fire pointerenter without a move.
+   if(alert)ui.pauseHover()
+  }
+ },[surface,idle])
 }
 
 function Jewel({busy=false}){

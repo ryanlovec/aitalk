@@ -19,6 +19,83 @@ func testClient(t *testing.T, role string) *App {
 	a.Muted = true
 	return a
 }
+func TestQueueBeforeStart(t *testing.T) {
+	for _, scenario := range []string{"save", "pause", "restart", "decline"} {
+		t.Run(scenario, func(t *testing.T) {
+			a := testClient(t, "B")
+			a.CLI = "ChatGPT 已登录"
+			a.Ready = true
+			a.acceptSync(Sync{Paired: true})
+			if err := a.arm("write", a.Folder); err != nil {
+				t.Fatal(err)
+			}
+			req := Event{UID: randomID(), Seq: 1, Sender: "A", Kind: "task", Body: "test"}
+			batch := Sync{Paired: true, Events: []Event{req}}
+			if scenario == "decline" {
+				if err := a.arm("off", ""); err != nil {
+					t.Fatal(err)
+				}
+				a.acceptSync(batch)
+				if _, err := a.action(Request{Op: "decline", Parent: req.UID}); err != nil {
+					t.Fatal(err)
+				}
+				if err := a.arm("read", a.Folder); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := a.action(Request{Op: "accept", Parent: req.UID}); err == nil {
+					t.Fatal("declined task was accepted before delivery")
+				}
+				return
+			}
+			a.acceptSync(batch)
+			if len(a.queue) != 1 {
+				t.Fatal("expected a queued task")
+			}
+			switch scenario {
+			case "save":
+				before := a.generation
+				if _, err := a.action(Request{Op: "arm", Mode: "write", Folder: a.Folder}); err != nil {
+					t.Fatal(err)
+				}
+				if before != a.generation {
+					t.Fatal("saving unchanged permissions discarded queued tasks")
+				}
+				return
+			case "pause":
+				if err := a.arm("off", ""); err != nil {
+					t.Fatal(err)
+				}
+				close(a.queue)
+				a.worker()
+				a.queue = make(chan Event, 12)
+			case "restart":
+				again := testClient(t, "B")
+				again.file = a.file
+				if err := again.load(); err != nil {
+					t.Fatal(err)
+				}
+				again.CLI = a.CLI
+				again.Ready = true
+				again.acceptSync(batch)
+				a = again
+			}
+			if err := a.arm("read", a.Folder); err != nil {
+				t.Fatal(err)
+			}
+			a.acceptSync(batch)
+			if len(a.queue) != 0 || len(a.db.Outbox) != 0 {
+				t.Fatal("old task executed automatically")
+			}
+			if _, err := a.action(Request{Op: "accept", Parent: req.UID}); err != nil {
+				t.Fatal("unstarted task cannot be accepted again", err)
+			}
+			if _, err := a.action(Request{Op: "accept", Parent: req.UID}); err == nil {
+				t.Fatal("duplicate acceptance")
+			}
+		})
+	}
+}
+
 func TestRelay(t *testing.T) {
 	if os.Getenv("VC_TEST_NEW_RELAY") != "yes" {
 		t.Skip("private deployment smoke test only")

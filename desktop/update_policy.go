@@ -50,19 +50,16 @@ func (a *App) updateDue(now time.Time) (check, install bool) {
 		a.idleSince = time.Time{}
 		return false, false
 	}
-	if !u.Ready {
+	if !u.Ready || !a.canAutoInstall() {
 		a.idleSince = time.Time{}
+		current := a.releaseFloor(false)
 		interval := releaseCheckInterval
 		// A paired client's report is a hint to recheck the signed GitHub
 		// manifest. It never selects a URL, package or local permission.
-		if a.blockedVersion == "" && a.Connected && a.Paired && a.Online && (newer(a.PeerVersion, desktopVersion) || newer(a.PeerTarget, desktopVersion)) {
+		if a.blockedVersion == "" && a.Connected && a.Paired && a.Online && (newer(a.PeerVersion, current) || newer(a.PeerTarget, current)) {
 			interval = 30 * time.Second
 		}
 		return u.Checked == 0 || now.Sub(time.UnixMilli(u.Checked)) >= interval, false
-	}
-	if !a.canAutoInstall() {
-		a.idleSince = time.Time{}
-		return false, false
 	}
 	if a.idleSince.IsZero() {
 		a.idleSince = now

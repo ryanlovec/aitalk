@@ -86,6 +86,7 @@ type App struct {
 	caughtUp       bool
 	lastTone       time.Time
 	chatIssue      string
+	chatLocalOnly  bool
 	chatCancel     context.CancelFunc
 	sync.Mutex
 	State
@@ -93,6 +94,7 @@ type App struct {
 	file       string
 	wake       chan struct{}
 	queue      chan Event
+	queued     map[string]bool
 	stop       context.CancelFunc
 	generation int
 	threshold  int
@@ -159,6 +161,7 @@ func (a *App) load() error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	a.queued = make(map[string]bool)
 	if a.db.Claimed == nil {
 		a.db.Claimed = map[string]bool{}
 	}

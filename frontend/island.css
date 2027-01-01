@@ -1,18 +1,21 @@
 /* The island stays black through hover, alerts and closing. Only the desk follows its theme. */
-:root{--inset:0px;--cap-width:192px;--island-black:#07090d}
+:root{--inset:0px;--cap-width:192px;--island-black:#000;--island-edge:#202630;--island-ink:#eff4ff}
+:root:not([data-tone]){--base:var(--island-black);background:var(--island-black)}
 html[data-surface] body{overflow:hidden;background-color:var(--base)}
 :root:is([data-surface=mini],[data-surface=chat],[data-surface=alert]){--base:var(--island-black);background:var(--island-black);color-scheme:dark}
 html[data-surface=mini] body,html[data-surface=alert] body{background-color:var(--island-black)}
 :root[data-surface] #root{display:grid;align-items:start;justify-items:center;height:100dvh}
 :root[data-surface] #root>:where(.quick,.desk,.cap){grid-area:1/1;min-width:0}
-.cap{
- --ink:#f2f6fe;--muted:#a2aec0;--mint:#90edd7;--sky:#aac8ff;
- background:transparent;color:var(--ink);width:min(var(--cap-width),100vw);height:min(100vh,max(34px,calc(var(--inset) + 6px)));
- display:flex;align-items:center;justify-content:space-between;border-radius:0 0 19px 19px;padding:0 17px 0 13px;
- border:1px solid #273243;border-top:none;user-select:none;cursor:pointer;
-
+.cap,.quick,.headsUp{
+ background:var(--island-black);color:var(--island-ink);border:1px solid var(--island-edge);color-scheme:dark
 }
-.cap:hover{background:var(--island-black);color:var(--ink)}
+.cap,.headsUp{transition:none}
+.cap:hover,.headsUp:hover{background:var(--island-black);color:var(--island-ink)}
+.cap{
+ width:min(var(--cap-width),100vw);height:min(100vh,max(34px,calc(var(--inset) + 6px)));
+ display:flex;align-items:center;justify-content:space-between;border-radius:0 0 19px 19px;padding:0 17px 0 13px;
+ border-top:none;user-select:none;cursor:pointer
+}
 .cap:enabled:active{transform:none}
 .cap span{display:flex;gap:7px;align-items:center}
 .cap span.wave{gap:2px}
@@ -29,14 +32,15 @@ svg.jewel{width:23px;height:23px;flex:none}
 .jewel.spinning{animation:rotateOrb 2.6s linear infinite}
 @keyframes rotateOrb{to{transform:rotate(360deg)}}
 
-/* Keep the old content in place behind the shrinking native mask. The black
-   capsule takes over only as the outline closes around it. */
+/* The native mask shrinks over a black backing. Never expose the light desk
+   through the mask while the capsule is fading in. */
 @keyframes unveil{from{transform:translateY(-4px) scale(.976)}}
 @keyframes withdraw{to{transform:translateY(-8px) scale(.84)}}
 @keyframes dockCap{from{opacity:0;transform:scale(.86) translateY(-5px)}to{opacity:1;transform:none}}
 .closingCap{position:fixed;inset:0 0 auto;z-index:25;pointer-events:none;display:flex;justify-content:center}
 .closingCap .cap{animation:dockCap .102s .094s var(--ease) both;background:var(--island-black)}
-:root[data-surface=mini][data-tone=light]:has(.islandPanel){--base:#f9fbfe}
+html[data-surface=mini] .islandPanel{background:var(--island-black);border-color:var(--island-edge)}
+html[data-surface=mini] .islandPanel>*{visibility:hidden}
 html[data-surface=mini] .quick,html[data-surface=mini] .islandPanel{pointer-events:none;animation:withdraw .205s cubic-bezier(.45,0,.55,1) both}
 /* Let the artwork travel through the opening while text waits for clearance. */
 html[data-surface=chat] :is(.quickHead,.privateComposer,.hello>h2,.hello>p,.hello>button,.aiLine,.meLine,.handoff,.quick .history,.quick .line,.quick .work),
@@ -53,8 +57,8 @@ html[data-surface=chat] body,html[data-surface=panel] body{background:var(--base
 .quick{
  display:flex;flex-direction:column;overflow:hidden;
  width:min(484px,100vw);height:min(calc(476px + var(--open-inset,var(--inset))),100dvh);
- padding:var(--open-inset,var(--inset)) 14px 14px;--edge:3px;border:1px solid var(--line);border-top:none;border-radius:0 0 25px 25px;
- background:var(--base);color:var(--ink);transform-origin:50% 0;
+ padding:var(--open-inset,var(--inset)) 14px 14px;--edge:3px;border-top:none;border-radius:0 0 25px 25px;
+ transform-origin:50% 0;
  position:relative;animation:unveil .315s var(--ease) both
 }
 .quickHead,.privateActions,.handoff{display:flex;align-items:center;gap:7px}
@@ -104,9 +108,9 @@ html[data-surface] body::before{content:"";position:fixed;inset:0 0 auto;height:
 @media(max-width:490px){.quick{padding-inline:10px}.quickHead{gap:3px}}
 
 .nav b.unread,.cap b.unread,.quick b.unread{background:#ff795d;color:#22120c;border-radius:12px;padding:1px 7px;font-size:11px;font-weight:650}
-.headsUp{position:fixed;top:calc(9px + var(--inset));left:50%;z-index:20;display:flex;align-items:center;gap:13px;padding:9px 18px;width:min(368px,92vw);transform:translateX(-50%);box-shadow:0 8px 32px #0c1a3340;border:1px solid #253142;background:var(--island-black);color:#f3f7ff;border-radius:19px;animation:toastIn .3s cubic-bezier(.22,1,.36,1) both}
+.headsUp{position:fixed;top:calc(9px + var(--inset));left:50%;z-index:20;display:flex;align-items:center;gap:13px;padding:9px 18px;width:min(368px,92vw);transform:translateX(-50%);box-shadow:0 8px 32px #0c1a3340;border-radius:19px;animation:toastIn .3s cubic-bezier(.22,1,.36,1) both}
 .headsUp.expandedCap{inset:0;margin-inline:auto;width:min(max(344px,var(--cap-width)),100vw);height:min(calc(64px + var(--inset)),100vh);transform:none;border-top:0;padding:calc(7px + var(--inset)) 18px 7px;border-radius:0 0 21px 21px;box-shadow:none;animation:islandIn .32s cubic-bezier(.22,1,.36,1) both}
-.headsUp:hover{background:var(--island-black);color:#fafcff}.headsUp:enabled:active{transform:translateX(-50%)}.headsUp.expandedCap:enabled:active{transform:none}
+.headsUp:enabled:active{transform:translateX(-50%)}.headsUp.expandedCap:enabled:active{transform:none}
 .noticeBody{display:grid;text-align:left;flex:1;gap:1px}.noticeBody strong{font-size:14px;font-weight:550}.noticeBody small{font-size:12px;color:#b1bfd3}
 .noticeSymbol{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:#9cebd6;background:#15332f}
 .noticeSymbol svg{width:19px;height:19px}.headsUp>svg{color:#abbbd5}

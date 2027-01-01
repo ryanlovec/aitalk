@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -36,7 +37,15 @@ func TestUpdatePolicy(t *testing.T) {
 	assert(now.Add(31*time.Second), false, false)
 	a.Update.Ready = true
 	a.Update.Available = "8.0.1"
-	assert(now.Add(time.Hour), false, false)
+	// A draft may keep the downloaded build waiting for hours. We should
+	// still discover newer releases, without reinstalling the current target.
+	assert(now.Add(time.Hour), true, false)
+	a.Online = true
+	assert(now.Add(31*time.Second), false, false)
+	a.PeerTarget = "8.0.2"
+	assert(now.Add(31*time.Second), true, false)
+	a.PeerTarget = a.Update.Available
+	a.Online = false
 	_, _ = a.action(Request{Op: "layout", Mode: "mini", Idle: true})
 	assert(now, false, false)
 	assert(now.Add(29*time.Second), false, false)
@@ -54,7 +63,8 @@ func TestUpdatePolicy(t *testing.T) {
 	assert(now.Add(80*time.Second), false, false)
 	a.Online = true
 	a.PeerBusy = true
-	assert(now.Add(120*time.Second), false, false)
+	assert(now.Add(120*time.Second), true, false)
+	a.Update.Checked = now.Add(120 * time.Second).UnixMilli()
 	a.PeerBusy = false
 	assert(now.Add(121*time.Second), false, false)
 	assert(now.Add(151*time.Second), false, true)
@@ -67,6 +77,26 @@ func TestUpdatePolicy(t *testing.T) {
 	a.acceptSync(Sync{Paired: true, Online: true, PeerMode: "read"})
 	if a.snapshot().PeerVersion != "" || a.PeerMode != "read" {
 		t.Fatal("stale version presented as live")
+	}
+}
+
+func TestRefreshVerifiedUpdate(t *testing.T) {
+	a := testClient(t, "B")
+	a.Update.Ready, a.Update.Available = true, "8.0.1"
+	a.download = packageDownload{index: releaseIndex{Version: "8.0.1"}, data: []byte("old")}
+	if a.releaseFloor(false) != "8.0.1" || a.releaseFloor(true) != "8.0.1" {
+		t.Fatal("would download an already verified release")
+	}
+	for _, p := range []packageDownload{{}, {index: releaseIndex{Version: "8.0.0"}, data: []byte("older")}} {
+		a.finishUpdateCheck(p, nil, false, "ready")
+	}
+	a.finishUpdateCheck(packageDownload{}, errors.New("offline"), false, "ready")
+	if !a.Update.Ready || a.Update.Message != "ready" || a.Update.Available != "8.0.1" || string(a.download.data) != "old" {
+		t.Fatal("lost verified update during a failed or stale check")
+	}
+	a.finishUpdateCheck(packageDownload{index: releaseIndex{Version: "8.0.2"}, data: []byte("new")}, nil, false, "ready")
+	if !a.Update.Ready || a.Update.Available != "8.0.2" || string(a.download.data) != "new" {
+		t.Fatal("newer verified update did not replace waiting release")
 	}
 }
 

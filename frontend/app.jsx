@@ -4,7 +4,7 @@ import {Bubble,Sender} from '@ant-design/x'
 import {ConfigProvider,theme} from 'antd'
 import {MessagesSquare,ListChecks,Laptop,Monitor,SlidersHorizontal,Power,ArrowUp,ArrowUpRight,Link2,UserRound,X,CircleStop,Copy,Terminal,PanelLeft,RefreshCw,CheckCheck,Cloud,Orbit as Twin,ChevronRight} from 'lucide-react'
 import {Orbit} from './orbit'
-import {Capsule,IslandHeader,PrivateChat,useIsland,native} from './island'
+import {Capsule,IslandHeader,PrivateChat,useIsland,useIslandLayout,native} from './island'
 import {CircleDot,MessageCircle} from 'lucide-react'
 import {timeline,FeedbackCard,sendOnEnter} from './feedback'
 import {useReadingPosition,ProjectPreview} from './history'
@@ -14,8 +14,8 @@ const types={chat:'群聊',plan:'双 AI 协作',task:'协作请求',start:'开�
 function routesFor(peer){
  return [['task',peer+' Codex',Terminal,'发给 '+peer+' 的 Codex，直接在这里收到回复…'],['chat','仅群聊',MessagesSquare,'只发给对方，不触发协作任务…'],['plan','双 AI 协作',Twin,'一起讨论或完成任务，双方 Codex 会依次参与…']]
 }
-async function rpc(op,params={}){
- const r=await fetch('/local',{method:'POST',headers:{'X-Void-Control':'1','Content-Type':'application/json'},body:JSON.stringify({op,...params})})
+async function rpc(op,params={},signal){
+ const r=await fetch('/local',{method:'POST',signal,headers:{'X-Void-Control':'1','Content-Type':'application/json'},body:JSON.stringify({op,...params})})
  if(!r.ok)throw Error('本机客户端无法访问')
  const x=await r.json();if(x.error)throw Error(x.error);return x
 }
@@ -52,7 +52,7 @@ function Desk(){
  const ui=useIsland(page,rpc)
  const compact=ui.screen==='chat'
  const taskView=!compact&&tasksOpen
- const palette=ui.screen==='panel'&&light
+ const palette=ui.screen==='panel'&&!ui.folding&&light
  const isPrivate=!taskView&&(channel?channel==='private':!s?.paired)
  const visible=!ui.folding&&ui.screen!=='mini'
  useLayoutEffect(()=>{document.documentElement.dataset.tone=palette?'light':'dark'},[palette])
@@ -103,12 +103,7 @@ function Desk(){
  },[jump,visible,isPrivate,taskView,s?.Through,s?.Issues?.length])
  const surface=ui.folding?'mini':ui.screen==='mini'&&notice?'alert':ui.screen
  const idle=surface==='mini'&&!ui.folding&&!hasDraft&&!page&&!active&&!notice
- useLayoutEffect(()=>{
-  if(!native)return
-  document.documentElement.dataset.surface=surface
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  rpc('layout',{mode:surface,idle,kind:reduced?'instant':'motion'}).catch(e=>notify(e.message))
- },[surface,idle])
+ useIslandLayout(ui,surface,idle,rpc,notify)
  const safeToRestart=!hasDraft&&!s?.Busy&&!s?.Queued&&!s?.Chat?.Working&&!s?.Project?.Working&&!s?.Pending?.length&&!(s?.online&&s?.peerBusy)
  const foldingCap=ui.folding?<div className="closingCap" aria-hidden="true"><Capsule info={peek} ui={ui}/></div>:null
  const banner=notice&&packet?<Notice event={notice} info={packet} compact={ui.screen==='mini'} open={dest=>{hideNotice();panel('group');if(dest==='issues')goIssue({seq:notice.Seq})}}/>:null
@@ -208,7 +203,7 @@ function Desk(){
   {!isPrivate&&(status||hint)&&<div className="quickError" role="alert">{hint||status}</div>}
   {content}
   {banner}
- </section>:<div className={'desk '+(light?'light ':'')+(native?'islandPanel':'')}>
+ </section>:<div className={'desk '+(palette?'light ':'')+(native?'islandPanel':'')}>
  {side&&<button className="scrim" aria-label="关闭侧栏" onClick={()=>toggle(false)}/>}
  <aside className={side?'open':''}>
   <div className="brand"><Mark/>VOID <span>Control</span></div>
@@ -252,8 +247,8 @@ function Desk(){
    <div className="line"><strong>VOID Control {s.Update.Current}</strong><span className="grow"/>
     <label><input type="checkbox" checked={!s.Update.Disabled} disabled={active||s.Update.Installing} onChange={e=>act(()=>rpc('autoUpdate',{mode:e.target.checked?'on':'off'}))}/>空闲自动升级</label>
    </div>
-   <div className="line"><small role="status">{s.Update.Installing?'正在升级，请稍等':s.Update.Ready?(safeToRestart?'已验证 '+s.Update.Available+'，将保留当前设置':'请先发送或清空草稿，并等待任务完成'):s.Update.Message||(s.Update.Disabled?'已暂停自动检查':'启动时和每 2 分钟检查 GitHub')}</small><span className="grow"/>
-    {s.Update.Ready?<button className="border" disabled={active||s.Update.Installing||!safeToRestart} onClick={()=>act(async()=>{await rpc('installUpdate',{mode:'manual'});notify('已开始升级，配对会保留')})}>安装并重启</button>
+   <div className="line"><small role="status">{s.Update.Installing?'正在升级，请稍等':s.Update.Checking?'正在检查更新…':s.Update.Ready?(safeToRestart?'已验证 '+s.Update.Available+(s.Update.Disabled?'，可手动安装':'，收起窗口并空闲 30 秒后自动安装'):'请先发送或清空草稿，并等待任务完成'):s.Update.Message||(s.Update.Disabled?'已暂停自动检查':'启动时和每 2 分钟检查 GitHub')}</small><span className="grow"/>
+    {s.Update.Ready?<button className="border" disabled={active||s.Update.Installing||s.Update.Checking||!safeToRestart} onClick={()=>act(async()=>{await rpc('installUpdate',{mode:'manual'});notify('已开始升级，配对会保留')})}>安装并重启</button>
     :<button className="border" disabled={active||s.Update.Checking} onClick={()=>act(()=>rpc('checkUpdate'))}>{s.Update.Checking?'检查中…':'检查更新'}</button>}
    </div>
   </div>}

@@ -136,6 +136,12 @@ func runIsland(origin, _ string) bool {
 	panel.Send(sel("setContentView:"), clip)
 	clip.Send(sel("addSubview:"), web)
 	layer := clip.Send(sel("layer"))
+	// Match the first page paint and any exposed pixels while the clip resizes.
+	black := cls("NSColor").Send(sel("blackColor"))
+	layer.Send(sel("setBackgroundColor:"), black.Send(sel("CGColor")))
+	if objc.Send[bool](web, sel("respondsToSelector:"), sel("setUnderPageBackgroundColor:")) {
+		web.Send(sel("setUnderPageBackgroundColor:"), black)
+	}
 	layer.Send(sel("setCornerRadius:"), 17.)
 	layer.Send(sel("setMasksToBounds:"), true)
 	layer.Send(sel("setMaskedCorners:"), 3)

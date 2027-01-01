@@ -113,6 +113,9 @@ func (a *App) localAction(x Request) (any, error) {
 		a.Lock()
 		defer a.Unlock()
 		a.db.NoFeedback = x.Mode != "on"
+		if a.db.NoFeedback {
+			a.chatLocalOnly = true
+		}
 		a.Chat.AutoFeedback = !a.db.NoFeedback
 		return true, a.save()
 	case "addIssue":

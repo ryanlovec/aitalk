@@ -34,26 +34,30 @@ func (a *App) checkCLI() {
 	a.CLI = info
 	a.Unlock()
 }
+func (a *App) claimed(id string) bool {
+	return a.queued[id] || a.db.Claimed[id]
+}
+
 func (a *App) schedule(e Event) error {
-	if a.db.Claimed[e.UID] || a.closed(e) {
+	if a.claimed(e.UID) || a.closed(e) {
 		return errors.New("任务已在处理或已结束")
 	}
 	if len(a.queue) == cap(a.queue) {
 		return errors.New("协作队列已满")
 	}
-	a.db.Claimed[e.UID] = true
-	if err := a.save(); err != nil {
-		delete(a.db.Claimed, e.UID)
-		return err
-	}
+	// A queued job has not executed. Only reserve it in this process so that
+	// pausing or restarting cannot permanently prevent manual acceptance.
+	a.queued[e.UID] = true
 	e.Created = int64(a.generation)
 	a.queue <- e
 	return nil
 }
 func (a *App) finished(id string) bool {
-	for _, m := range a.Events {
-		if m.Parent == id && (m.Kind == "cancel" || m.Kind == "result" || m.Kind == "error" || m.Kind == "decline") {
-			return true
+	for _, events := range [][]Event{a.db.Outbox, a.Events} {
+		for _, m := range events {
+			if m.Parent == id && (m.Kind == "cancel" || m.Kind == "result" || m.Kind == "error" || m.Kind == "decline") {
+				return true
+			}
 		}
 	}
 	return false
@@ -94,6 +98,9 @@ func (a *App) arm(mode, dir string) error {
 		home, _ := os.UserHomeDir()
 		if err != nil || filepath.Dir(real) == real || strings.EqualFold(real, home) || strings.EqualFold(real, filepath.Dir(a.file)) {
 			return errors.New("请指定具体项目子目录")
+		}
+		if real == a.Folder && mode == a.Mode && mode != "off" {
+			return nil
 		}
 		if a.Busy != "" {
 			return errors.New("请先停止运行中的工作")
@@ -140,11 +147,26 @@ func (a *App) restoreMode() {
 func (a *App) worker() {
 	for e := range a.queue {
 		a.Lock()
-		if a.Mode == "off" || int64(a.generation) != e.Created || a.closed(e) {
+		delete(a.queued, e.UID)
+		if a.Mode == "off" || int64(a.generation) != e.Created || a.closed(e) || a.db.Claimed[e.UID] {
 			a.Unlock()
 			continue
 		}
 		dir, mode := a.Folder, a.Mode
+		// Persist the claim and the starting event together before invoking Codex.
+		a.db.Claimed[e.UID] = true
+		var saveErr error
+		if e.Kind == "task" {
+			saveErr = a.enqueue("start", "已开始处理 · "+map[string]string{"read": "只读", "write": "项目内开发"}[mode], e.UID)
+		} else {
+			saveErr = a.save()
+		}
+		if saveErr != nil {
+			delete(a.db.Claimed, e.UID)
+			a.Fault = "无法保存任务状态，本次未启动 Codex，请检查本机存储后重试"
+			a.Unlock()
+			continue
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 		a.stop = cancel
 		a.Running = e.UID
@@ -171,9 +193,6 @@ func (a *App) worker() {
 			n++
 		}
 		a.Unlock()
-		if e.Kind == "task" {
-			a.emit("start", "已开始处理 · "+map[string]string{"read": "只读", "write": "项目内开发"}[mode], e.UID)
-		}
 		answer, err := a.runCodex(ctx, dir, mode, e, recent)
 		a.Lock()
 		aborted := ctx.Err() != nil || int64(a.generation) != e.Created

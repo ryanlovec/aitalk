@@ -79,6 +79,9 @@ func (a *App) beginConversation(text string, reload bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	a.chatCancel = cancel
+	// Consent belongs to this turn and its original pairing. A new pairing
+	// or re-enabling feedback cannot opt an older private turn back in.
+	a.chatLocalOnly = !a.Paired || a.db.NoFeedback
 	a.Chat.Working = true
 	a.Chat.Error = ""
 	a.Chat.Note = ""
@@ -145,7 +148,7 @@ func (a *App) handleReply(text, answer string) {
 		}
 		return
 	}
-	if a.db.NoFeedback || !a.Paired || privateText.MatchString(text) || strings.Contains(text, issueDivider) {
+	if a.chatLocalOnly || a.db.NoFeedback || !a.Paired || privateText.MatchString(text) || strings.Contains(text, issueDivider) {
 		a.Chat.Note = "本次反馈留在本机，未分享"
 		a.Chat.Lines = append(a.Chat.Lines, LocalLine{Text: issue})
 		return

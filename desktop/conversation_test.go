@@ -79,6 +79,30 @@ func TestFeedbackPrivacy(t *testing.T) {
 	}
 }
 
+func TestPrivateReplyAfterConsentChange(t *testing.T) {
+	for _, scenario := range []string{"new-pair", "feedback-disabled"} {
+		t.Run(scenario, func(t *testing.T) {
+			a := testClient(t, "B")
+			a.Ready, a.Paired, a.Chat.Working = true, true, true
+			if scenario == "new-pair" {
+				a.acceptSync(Sync{Paired: false})
+				a.acceptSync(Sync{Paired: true})
+			} else {
+				for _, mode := range []string{"off", "on"} {
+					if _, err := a.action(Request{Op: "autoFeedback", Mode: mode}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			a.Chat.Working = false
+			a.handleReply("产品反馈", "已记录\n"+issueDivider+"\n无法操作\n按钮点击没有反应")
+			if len(a.db.Outbox) != 0 || len(a.Chat.Lines) != 2 || a.Chat.Lines[0].Text != "已记录" {
+				t.Fatal("an in-flight private summary outlived its original sharing consent")
+			}
+		})
+	}
+}
+
 func TestNotices(t *testing.T) {
 	for _, me := range []string{"A", "B"} {
 		a := testClient(t, me)

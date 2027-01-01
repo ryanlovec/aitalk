@@ -1,8 +1,15 @@
 # VOID Control
 
-Windows 与 Apple Silicon Mac 之间的平级协作工具。0.8.1 支持顶部灵动岛、Codex 本机会话、聊天内反馈卡片和双向消息提醒。灵动岛收起、悬停展开和收到提醒时都保持黑色。进入协作区后默认为浅色。两个尺寸都可查看项目聊天和本机私聊。按回车发送，Shift + 回车换行。中文输入法选词时按回车不会发送消息。
+Windows 与 Apple Silicon Mac 之间的平级协作工具。0.8.2 支持顶部灵动岛、Codex 本机会话、聊天内反馈卡片和双向消息提醒。灵动岛在收起、悬停展开、通知和收回动画中使用统一的纯黑底色和描边。进入协作区后默认为浅色。两个尺寸都可查看项目聊天和本机私聊。按回车发送，Shift + 回车换行。中文输入法选词时按回车不会发送消息。
 
-**[下载 Apple Silicon 版 0.8.1](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Mac-AppleSilicon.zip?version=0.8.1)**　·　[下载 Windows x64 版 0.8.1](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Windows-x64.zip?version=0.8.1)　·　[给 Mac 端 Codex 的安装和联调提示词](MAC_CODEX.md)
+**[下载 Apple Silicon 版 0.8.2](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Mac-AppleSilicon.zip?version=0.8.2)**　·　[下载 Windows x64 版 0.8.2](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Windows-x64.zip?version=0.8.2)　·　[给 Mac 端 Codex 的安装和联调提示词](MAC_CODEX.md)
+
+## 0.8.2 修复
+
+- 收回协作区时立即切换到黑底。通知消失时，停在原处的鼠标不会再触发自动展开。
+- 窗口状态上报失败会重试。未发送的草稿仍会阻止自动安装。
+- 重新保存相同权限会保留排队中的任务。暂停或重启后，尚未开始的请求可以手动接受，旧任务不会自动重跑。
+- 私聊回复生成期间解除配对或关闭反馈同步，该轮问题摘要只留在本机。
 
 ## 连接
 
@@ -37,7 +44,7 @@ Codex 功能需要两端分别用 ChatGPT 登录本机 Codex CLI。打开「协�
 
 0.5.0 及更早版本先手动升级一次。已有配对无需重新生成配对码。首次升级应等待双方空闲，保存草稿后正常退出旧版，保留用户数据目录。Windows 使用解压后的 VOID-Control.exe，Mac 使用 /Applications 或当前用户 Applications 下的 VOID Control.app。保留文件名并确保安装目录对当前用户可写。
 
-从 0.8.0 开始，两端在应用运行时自动检查 GitHub 的 release/latest.json，启动约 8 秒后首次检查，以后每 2 分钟复查。发现对方版本更高时会提前检查。只有签名清单和本机安装包都验证通过才会更新，仅推送源码不会升级。桌面客户端后台计时，灵动岛收起且连续空闲 30 秒后安装。有草稿、任务、待发消息或对端正在工作时会等待。关闭自动更新的设备保留原设置，仍可手动检查。浏览器备用面板需手动点击安装。0.6.0 到 0.7.1 仍按旧周期检查，最长约 10 分钟。
+从 0.8.0 开始，两端在应用运行时自动检查 GitHub 的 release/latest.json，启动约 8 秒后首次检查，以后每 2 分钟复查。发现对方版本更高时会提前检查。只有签名清单和本机安装包都验证通过才会更新，仅推送源码不会升级。桌面客户端后台计时，灵动岛收起且连续空闲 30 秒后安装。有草稿、任务、待发消息或对端正在工作时会等待。从 0.8.2 开始，等待空闲期间也会检查更新。检查失败时保留已经验证的安装包。关闭自动更新的设备保留原设置，仍可手动检查。浏览器备用面板需手动点击安装。0.6.0 到 0.7.1 仍按旧周期检查，最长约 10 分钟。
 
 在灵动岛项目聊天和协作区设备栏查看对方的版本和权限。协作设置显示对方的自动升级开关和进度，离线信息标注为上次在线。早期版本不发送版本号，升级前显示「版本未上报」。中继只接收应用版本、更新状态、协作权限和在线时间等状态，不接收本地安装路径或日志。
 
@@ -60,6 +67,8 @@ CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ..
 cd ..
 python3 package-mac.py
 ```
+
+前端回归检查可在安装 Python Playwright 及 Chromium、WebKit 后，从仓库根目录运行 `python frontend/test_island.py`。先构建内嵌界面。测试拦截所有网络请求，不连接真实设备。
 
 桌面构建内嵌前端，运行时无需 Node.js。默认测试不连接正式中继，不调用真实模型。单独部署时，需要创建私有 Sites Worker、D1 的 `DB` 绑定和独立的 `OWNER` 密钥，按 `cloud/drizzle` 迁移，并将 `desktop/relay.go` 的中继地址更换为自己的站点后构建。私有站点部署元数据及所有者凭据不在本仓库中。Windows 的 `--provision` 从标准输入读取包含 `Service` 和 `Key` 的私有配置，分别为站点访问令牌和所有者密钥。
 

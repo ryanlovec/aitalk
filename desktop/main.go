@@ -84,6 +84,7 @@ func (a *App) action(x Request) (any, error) {
 		}
 	case "accept", "decline", "cancel":
 		a.Lock()
+		defer a.Unlock()
 		var t Event
 		for _, m := range a.Events {
 			if m.UID == x.Parent && m.Kind == "task" {
@@ -91,27 +92,20 @@ func (a *App) action(x Request) (any, error) {
 			}
 		}
 		if t.UID == "" {
-			a.Unlock()
 			return nil, errors.New("任务不存在")
 		}
 		if !a.Paired || a.finished(t.UID) {
-			a.Unlock()
 			return nil, errors.New("设备未配对或协作已结束")
 		}
 		if x.Op == "cancel" && t.Sender == a.Role {
-			a.Unlock()
-			return true, a.emit("cancel", "已请求取消任务", x.Parent)
+			return true, a.enqueue("cancel", "已请求取消任务", x.Parent)
 		}
-		if x.Op == "decline" && t.Sender != a.Role && !a.closed(t) && !a.db.Claimed[t.UID] {
-			a.Unlock()
-			return true, a.emit("decline", "对方已拒绝此任务", x.Parent)
+		if x.Op == "decline" && t.Sender != a.Role && !a.closed(t) && !a.claimed(t.UID) {
+			return true, a.enqueue("decline", "对方已拒绝此任务", x.Parent)
 		}
 		if x.Op == "accept" && t.Sender != a.Role && a.Mode != "off" {
-			err := a.schedule(t)
-			a.Unlock()
-			return true, err
+			return true, a.schedule(t)
 		}
-		a.Unlock()
 		return nil, errors.New("请检查本机协作设置和任务归属")
 	}
 	if x.Op == "quit" {

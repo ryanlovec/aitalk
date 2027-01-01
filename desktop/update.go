@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const desktopVersion = "0.8.1"
+const desktopVersion = "0.8.2"
 const publisherKey = "sdlxRYe19lx64kPSb2Fdd6079wXPGOveer9MixnvmoQ="
 const updateBase = "https://raw.githubusercontent.com/ryanlovec/aitalk/main/release/"
 const maxArchive = 40 << 20
@@ -175,19 +175,28 @@ func fetchRelease(ctx context.Context, key ed25519.PublicKey, current, platform 
 	return p, nil
 }
 
+// Keep checking while a draft or an active task delays installation. Only
+// fetch an archive that supersedes the one we have already verified.
+func (a *App) releaseFloor(manual bool) string {
+	if a.Update.Ready && newer(a.Update.Available, desktopVersion) {
+		return a.Update.Available
+	}
+	if !manual && a.blockedVersion != "" {
+		return a.blockedVersion
+	}
+	return desktopVersion
+}
+
 func (a *App) checkUpdate(manual bool) {
 	a.Lock()
 	u := &a.Update
-	if u.Checking || u.Installing || u.Ready || (!manual && u.Disabled) {
+	if u.Checking || u.Installing || (!manual && u.Disabled) {
 		a.Unlock()
 		return
 	}
 	// Don't keep prompting the OS for a blocked build. Continue polling for
 	// a later release, or retry on an explicit local check.
-	current := desktopVersion
-	if !manual && a.blockedVersion != "" {
-		current = a.blockedVersion
-	}
+	current := a.releaseFloor(manual)
 	previousMessage := u.Message
 	a.idleSince = time.Time{}
 	u.Checking = true
@@ -199,29 +208,38 @@ func (a *App) checkUpdate(manual bool) {
 		a.Lock()
 		defer a.Unlock()
 		defer a.signal()
-		u.Checking = false
-		u.Checked = time.Now().UnixMilli()
-		if err != nil {
-			u.Failed = true
-			u.Message = err.Error()
-			return
-		}
-		if !manual && a.blockedVersion != "" && len(p.data) == 0 {
-			u.Message = previousMessage
-			return
-		}
-		u.Failed = false
-		a.blockedVersion = ""
-		if len(p.data) == 0 {
-			u.Available = ""
-			u.Message = "当前已是最新版本"
-			return
-		}
-		a.download = p
-		u.Available = p.index.Version
-		u.Ready = true
-		u.Message = "新版已验证，空闲时安装"
+		a.finishUpdateCheck(p, err, manual, previousMessage)
 	}()
+}
+
+func (a *App) finishUpdateCheck(p packageDownload, err error, manual bool, previousMessage string) {
+	u := &a.Update
+	u.Checking = false
+	u.Checked = time.Now().UnixMilli()
+	if u.Ready && (err != nil || len(p.data) == 0 || !newer(p.index.Version, u.Available)) {
+		u.Message = previousMessage
+		return
+	}
+	if err != nil {
+		u.Failed = true
+		u.Message = err.Error()
+		return
+	}
+	if !manual && a.blockedVersion != "" && len(p.data) == 0 {
+		u.Message = previousMessage
+		return
+	}
+	u.Failed = false
+	a.blockedVersion = ""
+	if len(p.data) == 0 {
+		u.Available = ""
+		u.Message = "当前已是最新版本"
+		return
+	}
+	a.download = p
+	u.Available = p.index.Version
+	u.Ready = true
+	u.Message = "新版已验证，空闲时安装"
 }
 func (a *App) updateAction(x Request) (any, error) {
 	if x.Op == "checkUpdate" {
@@ -247,7 +265,7 @@ func (a *App) updateAction(x Request) (any, error) {
 		a.signal()
 		return true, a.save()
 	case "installUpdate":
-		if !a.Update.Ready || (a.Update.Disabled && x.Mode != "manual") {
+		if a.Update.Checking || !a.Update.Ready || (a.Update.Disabled && x.Mode != "manual") {
 			return nil, errors.New("更新未就绪或自动安装已关闭")
 		}
 		if !a.idleForUpdate() {
