@@ -82,6 +82,8 @@ type State struct {
 	Pending                                                        []Event
 }
 type App struct {
+	cli            codexCLI
+	cliCheck       sync.Mutex
 	localChats     map[string]Conversation
 	suggestions    map[string]string
 	unread         map[string]*Inbox

@@ -1,8 +1,13 @@
 # VOID Control
 
-Windows 与 Apple Silicon Mac 之间的平级协作工具。0.9.0 支持多项目管理、顶部灵动岛、Codex 本机会话、聊天内反馈卡片和双向消息提醒。灵动岛在收起、悬停展开、通知和收回动画中使用统一的纯黑底色和描边。进入协作区后默认为浅色。两个尺寸都可查看项目聊天和本机私聊。按回车发送，Shift + 回车换行。中文输入法选词时按回车不会发送消息。
+Windows 与 Apple Silicon Mac 之间的平级协作工具。0.9.1 支持多项目管理、顶部灵动岛、Codex 本机会话、聊天内反馈卡片和双向消息提醒。灵动岛在收起、悬停展开、通知和收回动画中使用统一的纯黑底色和描边。进入协作区后默认为浅色。两个尺寸都可查看项目聊天和本机私聊。按回车发送，Shift + 回车换行。中文输入法选词时按回车不会发送消息。
 
-**[下载 Apple Silicon 版 0.9.0](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Mac-AppleSilicon.zip?version=0.9.0)**　·　[下载 Windows x64 版 0.9.0](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Windows-x64.zip?version=0.9.0)　·　[给 Mac 端 Codex 的安装和联调提示词](MAC_CODEX.md)
+**[下载 Apple Silicon 版 0.9.1](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Mac-AppleSilicon.zip?version=0.9.1)**　·　[下载 Windows x64 版 0.9.1](https://github.com/ryanlovec/aitalk/raw/refs/heads/main/release/VOID-Control-Windows-x64.zip?version=0.9.1)　·　[给 Mac 端 Codex 的安装和联调提示词](MAC_CODEX.md)
+
+## 0.9.1 修复
+
+- Mac 从访达启动时会查找系统和用户「应用程序」目录中 ChatGPT.app、Codex.app 内置的 Codex CLI，兼容 `Contents/Resources/codex-cli/bin/codex`。
+- 在「协作设置」点击「检测」即可重新查找 Codex 并检查登录。检测成功且配对和历史同步完成后，应用按本机偏好恢复协作权限。已暂停的设备仍会保留「仅聊天」，旧任务需手动接受。
 
 ## 项目管理
 

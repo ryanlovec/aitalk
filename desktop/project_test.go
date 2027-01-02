@@ -46,9 +46,7 @@ func TestLocalProjectHistory(t *testing.T) {
 	if a.snapshot().Project.Thread || a.snapshot().Events[2].LocalThread {
 		t.Fatal("cross-project thread leak")
 	}
-	old := cliPath
-	cliPath = "test-unreachable"
-	defer func() { cliPath = old }()
+	a.cli.path = "test-unreachable"
 	a.CLI = "ChatGPT 已登录"
 	if _, err := a.action(Request{Op: "projectContinue", Through: 4, Folder: dir, Body: p.Text}); err == nil {
 		t.Fatal("stale preview accepted")

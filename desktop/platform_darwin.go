@@ -3,8 +3,6 @@ package main
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strings"
 	"syscall"
 )
 
@@ -13,13 +11,9 @@ func seal(b []byte) ([]byte, error) {
 	return b, nil
 }
 func unseal(b []byte) ([]byte, error) { return b, nil }
-func findCLI() string {
+func findCLI() codexCLI {
 	home, _ := os.UserHomeDir()
-	opt, _ := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin"))
-	dirs := append([]string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local/bin"), filepath.Join(home, ".npm-global/bin"), "/Applications/Codex.app/Contents/Resources", filepath.Join(home, "Applications/Codex.app/Contents/Resources"), "/Applications/ChatGPT.app/Contents/Resources"}, opt...)
-	os.Setenv("PATH", strings.Join(dirs, ":")+":"+os.Getenv("PATH"))
-	p, _ := exec.LookPath("codex")
-	return p
+	return macCLI(home, "/", os.Getenv("PATH"))
 }
 func prep(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

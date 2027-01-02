@@ -191,7 +191,6 @@ func serve() error {
 		}
 		return errors.New("本地端口已占用，请关闭占用端口的程序后重试")
 	}
-	cliPath = findCLI()
 	go app.checkCLI()
 	go app.worker()
 	go app.syncLoop()

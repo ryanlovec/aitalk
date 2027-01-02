@@ -38,10 +38,8 @@ func main(){
 	if raw, err := exec.Command("go", "build", "-trimpath", "-o", bin, file).CombinedOutput(); err != nil {
 		t.Fatal(string(raw))
 	}
-	old := cliPath
-	cliPath = bin
-	defer func() { cliPath = old }()
 	a := testClient(t, "B")
+	a.cli.path = bin
 	a.Paired = true
 	a.Folder = dir
 	ctx, stop := context.WithTimeout(context.Background(), time.Second*10)
@@ -55,6 +53,7 @@ func main(){
 	}
 	t.Run("other-workspace", func(t *testing.T) {
 		remote := testClient(t, "B")
+		remote.cli.path = bin
 		remote.Ready, remote.CLI = true, "ChatGPT 已登录"
 		remote.acceptSync(Sync{Paired: true, Online: true, PeerVersion: "0.9.0"})
 		if err := remote.arm("write", remote.Folder); err != nil {
@@ -80,6 +79,7 @@ func main(){
 	for _, role := range []string{"A", "B"} {
 		t.Run("direct-to-"+role, func(t *testing.T) {
 			remote := testClient(t, role)
+			remote.cli.path = bin
 			remote.CLI = "ChatGPT 已登录"
 			remote.Ready = true
 			remote.acceptSync(Sync{Paired: true, Online: true})

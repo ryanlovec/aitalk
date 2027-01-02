@@ -26,15 +26,15 @@ func protect(b []byte, name string) ([]byte, error) {
 	defer syscall.LocalFree(syscall.Handle(unsafe.Pointer(dst.Data)))
 	return append([]byte(nil), unsafe.Slice(dst.Data, dst.Size)...), nil
 }
-func findCLI() string {
+func findCLI() codexCLI {
 	if p, e := exec.LookPath("codex.exe"); e == nil {
-		return p
+		return codexCLI{path: p}
 	}
 	files, _ := filepath.Glob(filepath.Join(os.Getenv("APPDATA"), "npm", "node_modules", "@openai", "codex", "node_modules", "@openai", "codex-win32-*", "vendor", "*", "bin", "codex.exe"))
 	if len(files) > 0 {
-		return files[0]
+		return codexCLI{path: files[0]}
 	}
-	return ""
+	return codexCLI{}
 }
 func prep(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }
 func openRepository(url string) error {

@@ -143,10 +143,8 @@ func main(){
 	if raw, err := exec.Command("go", "build", "-trimpath", "-o", exe, path).CombinedOutput(); err != nil {
 		t.Fatal(err, string(raw))
 	}
-	old := cliPath
-	cliPath = exe
-	defer func() { cliPath = old }()
 	a := testClient(t, "A")
+	a.cli.path = exe
 	a.Paired = true
 	a.Ready = true
 	a.CLI = "ChatGPT 已登录"

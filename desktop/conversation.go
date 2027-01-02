@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -73,7 +72,7 @@ func (a *App) beginConversation(space, text string, reload bool) error {
 	if !reload && (text == "" || len([]rune(text)) > 8000 || strings.Contains(text, "VC1.")) {
 		return errors.New("请输入 1 至 8000 个字，配对码请在配对窗口输入")
 	}
-	if cliPath == "" || a.CLI != "ChatGPT 已登录" {
+	if a.cli.path == "" || a.CLI != "ChatGPT 已登录" {
 		return errors.New("请安装 Codex CLI 并用 ChatGPT 登录，在协作设置中重新检测")
 	}
 	dir := filepath.Join(filepath.Dir(a.file), "Conversations")
@@ -123,7 +122,7 @@ func (a *App) converse(ctx context.Context, cancel context.CancelFunc, dir, ref,
 		a.Unlock()
 	}
 	update := func(s string) { a.Lock(); a.Chat.Partial = s; a.Unlock() }
-	answer, err := sessionTurn(ctx, dir, ref, text, reload, saveID, history, update, purpose)
+	answer, err := a.sessionTurn(ctx, dir, ref, text, reload, saveID, history, update, purpose)
 	a.Lock()
 	defer a.Unlock()
 	a.chatCancel = nil
@@ -330,11 +329,9 @@ type sessionPurpose struct {
 
 var privateSession = sessionPurpose{name: "VOID Control · 私聊", instructions: islandInstructions}
 
-func sessionTurn(ctx context.Context, dir, ref, text string, reload bool, saveID func(string) error, history func([]LocalLine), update func(string), purpose sessionPurpose) (string, error) {
-	cmd := exec.CommandContext(ctx, cliPath, "app-server", "--listen", "stdio://", "--forced-login-method", "chatgpt")
+func (a *App) sessionTurn(ctx context.Context, dir, ref, text string, reload bool, saveID func(string) error, history func([]LocalLine), update func(string), purpose sessionPurpose) (string, error) {
+	cmd := a.currentCLI().command(ctx, "app-server", "--listen", "stdio://", "--forced-login-method", "chatgpt")
 	cmd.Dir = dir
-	cmd.Env = codexEnv()
-	prep(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return "", err
